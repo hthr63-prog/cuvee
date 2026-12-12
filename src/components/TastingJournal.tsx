@@ -1,6 +1,8 @@
 import { locale } from '../lib/i18n'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import type { Wine } from '../lib/types'
+import { ManualEntry } from './ManualEntry'
 import { MARKET } from '../data/winesData'
 import { fmt } from '../lib/logic'
 import { allWines, useCellar } from '../lib/store'
@@ -32,14 +34,20 @@ export function TastingJournal() {
   const { s, wine, dispatch } = useCellar()
   const { say } = useUi()
   const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState<'cellar' | 'any'>('cellar')
+  const [other, setOther] = useState<Wine | null>(null)
+  const pickOther = useCallback((w: Wine | null) => setOther(w), [])
   const [filter, setFilter] = useState<'all' | 'top'>('all')
   const list = useMemo(() => s.journal.filter(t => filter === 'all' || t.score >= 90), [s.journal, filter])
   const avg = s.journal.length ? s.journal.reduce((a, t) => a + t.score, 0) / s.journal.length : 0
   const best = [...s.journal].sort((a, b) => b.score - a.score)[0]
+  // the wines in the fridges first, then everything tasted or kept before
   const pickable = useMemo(() => {
     const seen = new Set<string>()
-    return [...allWines(s), ...MARKET].filter(w => !seen.has(w.id) && seen.add(w.id))
-  }, [s])
+    const inFridge = s.fridges.flatMap(f => f.bottles.map(b => wine(b.wineId))).filter((w): w is Wine => !!w)
+    return [...inFridge, ...allWines(s), ...MARKET].filter(w => !seen.has(w.id) && seen.add(w.id))
+  }, [s, wine])
+  const begin = () => { setMode(s.fridges.some(f => f.bottles.length) ? 'cellar' : 'any'); setOther(null); setOpen(true) }
 
   return (
     <div>
@@ -58,7 +66,7 @@ export function TastingJournal() {
               </button>
             ))}
           </div>
-          <MagneticButton variant="gold" onClick={() => setOpen(true)}>טעימה חדשה</MagneticButton>
+          <MagneticButton variant="gold" onClick={begin}>טעימה חדשה</MagneticButton>
         </div>
       </div>
 
@@ -100,8 +108,26 @@ export function TastingJournal() {
 
       <Sheet open={open} onClose={() => setOpen(false)} label="טעימה חדשה" wide>
         <div className="p-5 sm:p-7">
-          <h2 className="mb-5 font-display text-3xl">כרטיס טעימה חדש</h2>
-          <TastingForm wines={pickable} onSave={t => { dispatch({ t: 'taste', tasting: t }); setOpen(false); say(`נשמר ביומן · ${t.score} נק׳`) }} />
+          <h2 className="mb-4 font-display text-3xl">כרטיס טעימה חדש</h2>
+          <div className="mb-5 inline-flex rounded-full border border-white/10 p-1" role="tablist" aria-label="איזה יין">
+            {([['cellar', 'מהמרתף שלי'], ['any', 'יין אחר / ששתיתי בעבר']] as const).map(([m, l]) => (
+              <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className="relative min-h-11 rounded-full px-4 text-sm">
+                {mode === m && <motion.span layoutId="t-mode" className="absolute inset-0 rounded-full bg-white/10" />}
+                <span className="relative">{l}</span>
+              </button>
+            ))}
+          </div>
+          {mode === 'cellar'
+            ? <TastingForm key="cellar" wines={pickable} onSave={t => { dispatch({ t: 'taste', tasting: t }); setOpen(false); say(`נשמר ביומן · ${t.score} נק׳`) }} />
+            : <>
+              <p className="mb-3 text-sm text-mist">כל יין מהמאגר (מעל 2,300), או יין שלא מופיע בו: מקלידים את השם, בוחרים בציר, ומדרגים.</p>
+              <ManualEntry onChange={pickOther} />
+              <div className="mt-5 border-t border-white/10 pt-5">
+                {other
+                  ? <TastingForm key="other" wine={other} onSave={t => { dispatch({ t: 'taste', tasting: t, wine: other }); setOpen(false); say(`נשמר ביומן · ${other.name} · ${t.score} נק׳`) }} />
+                  : <p className="text-sm text-mist">בוחרים יין למעלה, ואז מדרגים כאן.</p>}
+              </div>
+            </>}
         </div>
       </Sheet>
     </div>

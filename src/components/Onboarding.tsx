@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { COOLERS, coolerById } from '../data/modelsData'
 import { useCellar } from '../lib/store'
 import { ModelSelector } from './ModelSelector'
-import { Mark, useAuth } from './AuthGate'
+import { Brand, Mark, useAuth } from './AuthGate'
 import { AccountButton, LangMenu } from './AccountMenu'
 
 /**
@@ -24,7 +24,7 @@ export function Onboarding() {
         <div className="mx-auto flex h-16 max-w-[980px] items-center gap-2 px-4 sm:px-6">
           <span className="flex flex-1 items-center gap-2">
             <Mark className="h-8 w-8" />
-            <span className="font-display text-2xl text-gold-2" dir="ltr">Cuvée</span>
+            <Brand />
           </span>
           <LangMenu />
           <AccountButton />

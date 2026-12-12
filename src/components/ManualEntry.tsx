@@ -21,7 +21,7 @@ const tags = (x: CatalogWine) => (x.mevushal ? ' · כשר מבושל' : x.koshe
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // and the query may carry one too: "מרקנאטי" is "from Recanati"
 const tokenRe = (t: string) => new RegExp(`(^|\\s)[והבלמשכ]?(?:${esc(t)}${/^[והבלמשכ]/.test(t) && t.length > 3 ? '|' + esc(t.slice(1)) : ''})`)
-function searchCatalog(q: string) {
+export function searchCatalog(q: string) {
   const toks = norm(q).split(/\s+/).filter(Boolean)
   if (!toks.length) return []
   const res = toks.map(tokenRe)

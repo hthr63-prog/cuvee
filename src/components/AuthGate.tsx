@@ -7,6 +7,7 @@ import {
 } from '../lib/auth'
 import { CellarProvider } from '../lib/store'
 import { LegalLinks } from './Legal'
+import { currentLang } from '../lib/i18n'
 import { FIRE, fireChangePassword, fireIsAdmin, fireMessage, fireResume, fireSignIn, fireSignUp, signOut as fireSignOut, type FireSession, type NameDoc } from '../lib/fire'
 
 const fireMe = async (s: FireSession, doc: NameDoc | null): Promise<Me> =>
@@ -129,10 +130,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="relative w-full max-w-[420px]">
         <div className="mb-8 grid justify-items-center gap-3 text-center">
           <Mark className="h-20 w-20 drop-shadow-[0_8px_24px_rgb(212_175_55/.25)]" />
-          <div className="flex items-baseline gap-2">
-            <span className="font-display text-4xl text-gold-2" dir="ltr">Cuvée</span>
-            <span className="font-display text-2xl text-mist">המרתף</span>
-          </div>
+          <Brand size="lg" />
         </div>
         {children}
       </div>
@@ -354,5 +352,17 @@ export function ChangePassword({ me, env, forced, onDone }: { me: Me; env: Env |
         <button type="submit" disabled={busy} className={primary}>{busy ? '…' : 'שמירת הסיסמה'}</button>
       </div>
     </form>
+  )
+}
+
+/** The name: המרתף, and The Cellar for everyone reading another language. */
+export function Brand({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+  const he = currentLang() === 'he'
+  const big = size === 'lg' ? 'text-4xl' : size === 'sm' ? 'text-xl' : 'text-2xl'
+  return (
+    <span className="inline-flex flex-col items-start leading-none" data-no-tr>
+      <span className={`font-display ${big} text-gold-2`} dir={he ? 'rtl' : 'ltr'}>{he ? 'המרתף' : 'The Cellar'}</span>
+      {he && size !== 'sm' && <span className="mt-1 font-display text-[10px] tracking-[0.32em] text-mist" dir="ltr">THE CELLAR</span>}
+    </span>
   )
 }

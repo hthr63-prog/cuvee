@@ -133,7 +133,33 @@ export interface Saved {
   house?: import('./house').House
   /** what the owner set on a wine: kashrut and bottle size, by wine id */
   meta?: Record<string, Pick<Wine, 'kashrut' | 'size'>>
+  /** the owner's taste, from the questionnaire and from what they told Alex */
+  prefs?: Prefs
   updatedAt: number
+}
+
+/** A wine the owner remembers loving (from the catalogue, or typed in). */
+export interface LovedWine { name: string; winery?: string; varietal?: string; type?: WineType; country?: string }
+
+/** What the owner likes: everything optional, everything editable. */
+export interface Prefs {
+  types?: WineType[]
+  /** 1 light · 2 medium · 3 full */
+  body?: 1 | 2 | 3
+  sweet?: 'dry' | 'off' | 'sweet'
+  oak?: 'none' | 'some' | 'lots'
+  /** grape ids (kb GRAPES) loved and avoided */
+  grapes?: string[]
+  avoidGrapes?: string[]
+  countries?: string[]
+  wineries?: string[]
+  loved?: LovedWine[]
+  /** a usual bottle, up to ₪ */
+  budget?: number
+  kosher?: Kashrut
+  /** the questionnaire was offered and put off */
+  later?: boolean
+  at?: number
 }
 
 /** The saved state plus a view of the fridge on screen. */

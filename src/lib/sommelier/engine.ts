@@ -4,7 +4,7 @@
  * the trade, the state of the cellar, what to buy), answered from the cellar
  * and from the knowledge in kb.ts, and remembered for the follow-up.
  */
-import type { Kashrut, Pairing, Tasting, Wine, WineType } from '../types'
+import type { Kashrut, Pairing, Prefs, Tasting, Wine, WineType } from '../types'
 import { KASHRUT_LABEL, SIZE_SHORT, glasses, isKosher, kashrutOf, sizeOf } from '../bottle'
 import { ISRAEL_VINTAGE, SERIES, TERMS, VINTAGES, type Series, type Tier } from './series'
 import { STATUS, TYPE_LABEL, YEAR, ils, palate, status } from '../logic'
@@ -78,9 +78,13 @@ export interface Answer {
   ctx: Ctx
   /** false when Alex did not understand (Claude may take over, where available) */
   sure: boolean
+  /** what Alex learned about the owner's taste: the whole new profile, to save */
+  learn?: Prefs
+  /** offer the taste questionnaire */
+  quiz?: boolean
 }
 
-export interface Input { q: string; cellar: Entry[]; journal: Tasting[]; wine: (id: string) => Wine | undefined; ctx: Ctx }
+export interface Input { q: string; cellar: Entry[]; journal: Tasting[]; wine: (id: string) => Wine | undefined; ctx: Ctx; prefs?: Prefs }
 
 /* ── reading the question ─────────────────────────────────────────── */
 
@@ -363,7 +367,9 @@ function market(): Wine[] {
   return shop
 }
 
-function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f: Filters, d: Dish | null, occasion: string | null, n = 3, skip: string[] = []): Wine[] {
+function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f0: Filters, d: Dish | null, occasion: string | null, n = 3, skip: string[] = []): Wine[] {
+  // someone who keeps kosher gets kosher wines, unless they asked otherwise
+  const f: Filters = PREFS.kosher && PREFS.kosher !== 'no' && !f0.kosher ? { ...f0, kosher: PREFS.kosher } : f0
   const owned = new Set([...unique(cellar).map(mkey), ...skip])
   const prof = journal.length >= 2 ? palate(journal, wine) : null
   const max = f.max ?? (f.cheap ? 120 : undefined)
@@ -375,7 +381,7 @@ function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f: Fil
     if (prof) s -= Math.sqrt([w.body, w.tannin, w.acidity, w.sweetness, w.oak].reduce((a, v, i) => a + (v - prof.ideal[i]) ** 2, 0)) * 6
     if (max) s += (w.price / max) * 10 // within the budget, more is usually better
     // no budget given: a sensible bottle, not the cheapest or a collector's piece
-    else if (!f.special && !f.min && w.price) s -= Math.abs(Math.log(w.price / (f.sparkle === 'champagne' ? 300 : f.type === 'sparkling' ? 130 : 150))) * 9
+    else if (!f.special && !f.min && w.price) s -= Math.abs(Math.log(w.price / (f.sparkle === 'champagne' ? 300 : PREFS.budget ? PREFS.budget * 0.75 : f.type === 'sparkling' ? 130 : 150))) * 9
     if (f.special) s += Math.min(25, w.price / 40)
     if (f.sweet) s += w.sweetness * 4
     // off-dry only when asked for
@@ -384,6 +390,8 @@ function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f: Fil
     if (f.grape) { const gs = grapesOf(w); s += gs[0]?.id === f.grape ? (gs.length === 1 ? 18 : 10) : 0 }
     if (w.country === 'ישראל') s += 3
     if (w.market && !w.market.estimate) s += 2 // on a shelf right now
+    s += prefScore(w, f)
+    if (!f.max && !f.special && !f.cheap && PREFS.budget && w.price > PREFS.budget * 1.3) s -= 15
     return { w, s }
   }).sort((a, b) => b.s - a.s).reduce<Wine[]>((acc, x) => {
     // three different wineries, unless one was asked for
@@ -511,13 +519,14 @@ function buyAnswer(inp: Input, f: Filters, d: Dish | null, occ: string | null, o
   const bare = !Object.keys(f).length && !d && !occ
   const head = ack + (opts.intro ?? (dropped.length
     ? `אין במדפים ${what}. הכי קרוב, בלי ${list(dropped)}:`
+    : bare && prefsLine(PREFS) ? `לפי הטעם שלך (${prefsLine(PREFS)}), זה מה שהייתי קונה עכשיו:`
     : bare ? 'בלי עוד פרטים, הנה שלושה בקבוקים טובים שקל לאהוב, מהמדפים. ספרו לי למה הוא מיועד (ארוחה, מתנה, ערב עם חברים) ואכוון בדיוק:'
     : f.type === 'sparkling' ? `${what}? ${pick(['הנה מה שהייתי לוקח מהמדפים', 'מהמדפים, הייתי הולך על אלה', 'יש כמה טובים במדפים'])}:`
     : `${opts.gift ? 'למתנה' : pick(['לקנייה', 'מהמדפים', 'הייתי קונה'])}: ${what}.`))
   const tip = !d ? '' : !f.type || f.type === d.types[0] ? `\n\n${d.tip}.`
     : d.types.includes(f.type) ? `\n\n${TYPE_NOUN[f.type]} ${f.type === 'sparkling' ? 'יבש' : 'יבש ורענן'} מסתדר יפה עם ${d.label}${f.sweet && d.p !== 'dessert' && !(d.spice ?? 0) ? ', ועדיף בלי מתיקות' : ''}.` : ''
   // the journal note once per conversation, and only where oak and tannin mean something
-  const why = opts.prev?.intent === 'buy' || (f.type && !['red', 'white'].includes(f.type)) ? '' : journalNote(inp)
+  const why = opts.prev?.intent === 'buy' || (f.type && !['red', 'white'].includes(f.type)) || (bare && prefsLine(PREFS)) ? '' : journalNote(inp)
   const follow = bare ? ['למתנה', 'לארוחה עם בשר', 'משהו עד 100 ₪'] : f.type === 'sparkling' ? [
     !f.max ? 'ומשהו עד 150 ₪?' : 'ומשהו מיוחד יותר?',
     f.sparkle === 'champagne' ? 'ומה עם קאווה?' : 'ושמפניה אמיתית?',
@@ -711,6 +720,7 @@ function recommend(inp: Input, _t: string, f: Filters, d: Dish | null, occIn: st
     if (f.cheap) s -= w.price / 30
     if (d?.casual && w.price > 200) s -= (w.price - 200) / 15
     if (f.special) s += Math.min(25, w.price / 40)
+    s += prefScore(w, f) * 0.6
     // a dessert wine is for dessert, or when asked for something sweet
     if (w.type === 'dessert' && !d?.sweet && f.type !== 'dessert') s -= 45
     const why = [...fd.why, oc.why].filter(Boolean) as string[]
@@ -896,13 +906,16 @@ function stats(inp: Input, kind: Intent, f: Filters): Answer {
   }
   // palate
   const p = palate(inp.journal, inp.wine)
-  if (p.count < 2) return out('עוד לא מספיק טעימות ביומן כדי להכיר את החך שלך. אחרי כמה דירוגים אדע לומר מה את/ה אוהב/ת, ומה כדאי לקנות.', ctx, [], ['איך טועמים?', 'מה לפתוח הערב?'])
+  const told = prefsLine(PREFS, true)
+  if (p.count < 2) return told
+    ? { ...out(`ממה שסיפרת לי: ${told}.\n\nככה אני בוחר בשבילך, גם בקנייה וגם מהמרתף. כל טעימה שתדרג/י ביומן תחדד את זה, ואפשר לעדכן את שאלון הטעם מתי שרוצים.`, ctx, [], ['מה לקנות לי?', 'מה לפתוח הערב?']), quiz: true }
+    : { ...out('עוד לא מכיר את הטעם שלך. אפשר למלא שאלון טעם קצר (דקה), לדרג כמה טעימות ביומן, או פשוט לספר לי, למשל ״אני אוהב יין אדום מלא מצרפת״.', ctx, [], ['אני אוהב יין אדום יבש', 'איך טועמים?']), quiz: true }
   const [bo, ta, ac, sw, oa] = p.ideal
   const style = bo >= 3.6 ? 'יינות מלאים' : bo <= 2.4 ? 'יינות קלילים' : 'יינות'
   const feats = [ac >= 3.6 ? 'חמיצות רעננה' : ac <= 2.4 ? 'חמיצות עדינה' : '', ta >= 3.6 ? 'טאנינים מורגשים' : ta <= 2.4 ? 'טאנינים רכים' : '', oa <= 2.4 ? 'מעט עץ' : oa >= 3.6 ? 'הרבה עץ' : '', sw >= 2.5 ? 'נגיעת מתיקות' : ''].filter(Boolean)
   const like = [style + (feats.length ? ' עם ' + list(feats) : '')]
   const rated = inp.journal.map(t2 => ({ t: t2, w: inp.wine(t2.wineId) })).filter(x => x.w).sort((a, b) => b.t.score - a.t.score)
-  return out(`מתוך ${p.count} טעימות: החך שלך נוטה ל${like[0] === 'יינות' ? 'סגנון מאוזן' : like[0]}.\nהציונים הגבוהים: ${list(rated.slice(0, 2).map(x => `${B(x.w!)} (${x.t.score})`))}.${p.avoid.length ? `\nפחות אהבת: ${list(p.avoid.slice(0, 2).map(a => `${a.wine.name}${a.traits.length ? ` (${a.traits.slice(0, 2).join(', ')})` : ''}`))}.` : ''}`, ctx, [], ['מה לקנות בפעם הבאה?', 'מה לפתוח הערב?'])
+  return out(`${told ? `ממה שסיפרת לי: ${told}.\n` : ''}מתוך ${p.count} טעימות: החך שלך נוטה ל${like[0] === 'יינות' ? 'סגנון מאוזן' : like[0]}.\nהציונים הגבוהים: ${list(rated.slice(0, 2).map(x => `${B(x.w!)} (${x.t.score})`))}.${p.avoid.length ? `\nפחות אהבת: ${list(p.avoid.slice(0, 2).map(a => `${a.wine.name}${a.traits.length ? ` (${a.traits.slice(0, 2).join(', ')})` : ''}`))}.` : ''}`, ctx, [], ['מה לקנות בפעם הבאה?', 'מה לפתוח הערב?'])
 }
 
 const HELP = `אני יודע לענות על דברים כאלה:
@@ -917,7 +930,98 @@ const HELP = `אני יודע לענות על דברים כאלה:
 
 /* ── the conversation ─────────────────────────────────────────────── */
 
+/* ── the owner's taste ─────────────────────────────────────────────── */
+
+let PREFS: Prefs = {}
+const BODY_HE = ['', 'קליל', 'בינוני', 'מלא']
+const SWEET_HE = { dry: 'יבש', off: 'חצי יבש', sweet: 'מתוק' }
+const OAK_HE = { none: 'בלי עץ', some: 'קצת עץ', lots: 'עם עץ' }
+const grapeHe = (id: string) => GRAPES.find(g => g.id === id)?.he ?? id
+/** "אדום ומבעבע, מלא, יבש, ישראל וצרפת, ירדן, בלי שרדונה, עד ₪150, כשר" */
+export function prefsLine(p: Prefs, long = false): string {
+  const xs = [
+    p.types?.length ? list(p.types.map(x => TYPE_NOUN[x].replace(/^יין /, ''))) : '',
+    p.body ? BODY_HE[p.body] : '', p.sweet ? SWEET_HE[p.sweet] : '', p.oak ? OAK_HE[p.oak] : '',
+    p.grapes?.length ? list(p.grapes.slice(0, long ? 5 : 3).map(grapeHe)) : '',
+    p.countries?.length ? list(p.countries.slice(0, long ? 5 : 3)) : '',
+    long && p.wineries?.length ? 'יקבים: ' + list(p.wineries.slice(0, 4).map(x => x.replace(/^(יקבי|יקב) /, ''))) : '',
+    long && p.loved?.length ? 'אהבת את ' + list(p.loved.slice(0, 3).map(l => l.name)) : '',
+    p.avoidGrapes?.length ? 'בלי ' + list(p.avoidGrapes.slice(0, 2).map(grapeHe)) : '',
+    p.budget ? `בדרך כלל עד ${ils(p.budget)}` : '', p.kosher && p.kosher !== 'no' ? KASHRUT_LABEL[p.kosher] : '',
+  ].filter(Boolean)
+  return xs.join(', ')
+}
+/** How well a wine fits what the owner told us they like. */
+function prefScore(w: Wine, f: Filters): number {
+  const p = PREFS
+  let s = 0
+  if (!f.type && p.types?.length) s += p.types.includes(w.type) ? 8 : -30
+  if (!f.country && p.countries?.includes(w.country)) s += 8
+  if (p.wineries?.some(x => coreOf(x) === coreOf(w.winery))) s += 12
+  else if (p.loved?.some(l => l.winery && coreOf(l.winery) === coreOf(w.winery))) s += 6
+  const gs = grapesOf(w)
+  if (!f.grape && p.grapes?.length && gs.some(g => p.grapes!.includes(g.id))) s += gs[0] && p.grapes.includes(gs[0].id) ? 10 : 5
+  if (p.avoidGrapes?.length) { if (gs[0] && p.avoidGrapes.includes(gs[0].id)) s -= 30; else if (gs.some(g => p.avoidGrapes!.includes(g.id))) s -= 18 }
+  if (p.body && !f.light && !f.full && (w.type === 'red' || w.type === 'white')) s -= Math.abs(w.body - [0, 2, 3, 4.5][p.body]) * 6
+  if (p.sweet === 'dry' && !f.sweet && w.sweetness >= 2 && w.type !== 'dessert') s -= 12
+  if (p.sweet === 'sweet' && !f.dry && w.sweetness >= 2) s += 10
+  if (p.oak === 'none' && w.oak >= 4) s -= 10
+  if (p.oak === 'lots' && w.oak >= 4) s += 6
+  return s
+}
+
+const LIKE = /(?:^| )ו?(?:אני|אנחנו)(?: ממש| מאוד| דווקא| בדרך כלל| הכי)* (לא |ממש לא |פחות )?(אוהב|אוהבת|אוהבים|מת על|מתה על|מתים על|מעדיף|מעדיפה|מעדיפים|שונא|שונאת|סובל|סובלת|נהנה מ|נהנית מ)/
+/** "I love full reds from France", "I don't like Chardonnay", "I keep kosher": remembered. */
+function learnFrom(t: string): { prefs: Prefs; note: string } | null {
+  const p: Prefs = { ...PREFS }
+  const liked: string[] = [], not: string[] = []
+  const kos = t.match(/(?:^| )ו?(?:אני|אנחנו) (לא )?(?:שומר|שומרת|שומרים) כשרות/) ?? t.match(/(?:^| )ו?(?:אני|אנחנו) (לא )?(?:שותה|שותים|קונה|קונים) (?:רק )?כשר/)
+  if (kos) { if (kos[1]) { delete p.kosher; not.push('כשרות') } else { p.kosher = 'kosher'; liked.push('רק כשר') } }
+  const bud = t.match(/(?:התקציב שלי|אני (?:בדרך כלל )?(?:קונה|מוציא|מוציאה|קונים)) (?:בדרך כלל |הוא |זה )*(?:עד |בסביבות |בערך |סביב )?(\d{2,4})/)
+  if (bud) { p.budget = +bud[1]; liked.push(`בדרך כלל עד ${ils(p.budget)}`) }
+  const m = t.match(LIKE)
+  if (m) {
+    const neg = !!m[1] || /שונא|סובל/.test(m[2])
+    const rest = t.slice((m.index ?? 0) + m[0].length)
+    const add = <T,>(xs: T[] | undefined, x: T) => [...new Set([...(xs ?? []), x])]
+    const del = <T,>(xs: T[] | undefined, x: T) => (xs ?? []).filter(y => y !== x)
+    for (const g of grapesInQ(rest)) {
+      if (neg) { p.avoidGrapes = add(p.avoidGrapes, g.id); p.grapes = del(p.grapes, g.id); not.push(g.he) }
+      else { p.grapes = add(p.grapes, g.id); p.avoidGrapes = del(p.avoidGrapes, g.id); liked.push(g.he) }
+    }
+    for (const x of TYPE_WORDS) if (anyOf(rest, x.words)) {
+      if (neg) { p.types = del(p.types, x.type); not.push(TYPE_NOUN[x.type]) } else { p.types = add(p.types, x.type); liked.push(TYPE_NOUN[x.type]) }
+    }
+    for (const c of COUNTRIES) if (anyOf(rest, [c.he, ...c.words])) {
+      if (neg) { p.countries = del(p.countries, c.he); not.push(`יין מ${c.he}`) } else { p.countries = add(p.countries, c.he); liked.push(`יין מ${c.he}`) }
+    }
+    const wy = wineryIn(rest)
+    if (wy) { if (neg) { p.wineries = del(p.wineries, wy); not.push(wy) } else { p.wineries = add(p.wineries, wy); liked.push(wy) } }
+    const rs = rest.replace(/כבד (אווז|עוף)/g, ' ')
+    if (anyOf(rs, ['יבש', 'יבשים', 'יבשה'])) { if (neg) { p.sweet = 'off'; not.push('יבש') } else { p.sweet = 'dry'; liked.push('יבש') } }
+    else if (anyOf(rs, ['מתוק', 'מתוקים', 'מתוקה', 'חצי יבש', 'מתיקות'])) { if (neg) { p.sweet = 'dry'; not.push('מתיקות') } else { p.sweet = anyOf(rs, ['חצי יבש']) ? 'off' : 'sweet'; liked.push(SWEET_HE[p.sweet]) } }
+    if (anyOf(rs, ['קליל', 'קלילים', 'קלים', 'קל'])) { p.body = neg ? 3 : 1; (neg ? not : liked).push('קליל') }
+    else if (anyOf(rs, ['מלא', 'מלאים', 'כבד', 'כבדים', 'עשיר', 'עוצמתי', 'עוצמתיים'])) { p.body = neg ? 1 : 3; (neg ? not : liked).push('גוף מלא') }
+    if (anyOf(rs, ['עץ', 'חבית', 'חביות', 'מעוץ', 'וניל'])) { p.oak = neg ? 'none' : 'lots'; (neg ? not : liked).push('עץ') }
+  }
+  if (!liked.length && !not.length) return null
+  return { prefs: p, note: `רשמתי${liked.length ? `: ${list([...new Set(liked)])}` : ''}${not.length ? `${liked.length ? ', ו' : ': '}פחות ${list([...new Set(not)])}` : ''}. מעכשיו אתחשב בזה בכל המלצה.` }
+}
+
 export function ask(inp: Input): Answer {
+  PREFS = inp.prefs ?? {}
+  const t = spell(norm(inp.q))
+  const L = learnFrom(t)
+  if (!L) return askInner(inp)
+  PREFS = L.prefs
+  // only a statement: say what was learned. A question too: learn, then answer it
+  const asks = /[?؟]/.test(inp.q) || anyOf(t, W.reco) || anyOf(t, W.buy) || anyOf(t, W.gift) || !!dishIn(t) || anyOf(t, ['מה', 'איזה', 'איזו', 'תמליץ', 'תציע'])
+  if (!asks) return { ...out(L.note, inp.ctx, [], ['מה לקנות לי?', 'מה לפתוח הערב?', 'מה אני אוהב?']), learn: L.prefs }
+  const a = askInner({ ...inp, prefs: L.prefs })
+  return { ...a, text: `${L.note}\n\n${a.text}`, learn: L.prefs }
+}
+
+function askInner(inp: Input): Answer {
   const t = spell(norm(inp.q))
   const prev = inp.ctx
   const words = t.split(' ').filter(Boolean)
@@ -1051,7 +1155,9 @@ export function ask(inp: Input): Answer {
   // a whole new description ("קברנה קליל בלי עץ") starts over
   const fresh = !lead && Object.keys(f).length + (gr.length ? 1 : 0) >= 2 && (f.type !== prev.filters.type || (gr[0] && gr[0].id !== prev.filters.grape))
   const newPerson = !!gx?.who && gx.who !== prev.gift?.who
-  const follows = !!prev.intent && ['pair', 'pick', 'occasion', 'buy'].includes(prev.intent) && !explicit && !newPerson &&
+  // from the shop back to the cellar: "what should I open tonight?" is a new question
+  const toCellar = prev.intent === 'buy' && !anyOf(t, W.buy) && !anyOf(t, W.gift) && anyOf(t, ['לפתוח', 'הערב', 'להגיש', 'מהמקרר', 'מהמרתף'])
+  const follows = !!prev.intent && ['pair', 'pick', 'occasion', 'buy'].includes(prev.intent) && !explicit && !newPerson && !toCellar &&
     (lead || (words.length <= 5 && !fresh))
   const buyWords = anyOf(t, W.buy) || (anyOf(t, W.gift) && !reco)
   if (follows) {
@@ -1126,9 +1232,11 @@ export function ask(inp: Input): Answer {
 }
 
 function journalNote(inp: Input): string {
-  if (inp.journal.length < 2) return ''
+  const told = prefsLine(PREFS)
+  if (inp.journal.length < 2) return told ? `בחרתי לפי הטעם שסיפרת לי: ${told}.` : ''
   const p = palate(inp.journal, inp.wine)
-  return p.avoid.length ? `בחרתי לפי מה שדירגת גבוה ביומן, ובלי ${p.avoid[0].traits[0] ?? 'הסגנון שפחות אהבת'}.` : 'בחרתי לפי מה שדירגת גבוה ביומן הטעימות.'
+  const j = p.avoid.length ? `לפי מה שדירגת גבוה ביומן, ובלי ${p.avoid[0].traits[0] ?? 'הסגנון שפחות אהבת'}` : 'לפי מה שדירגת גבוה ביומן הטעימות'
+  return told ? `בחרתי ${j}, ולפי הטעם שסיפרת לי: ${told}.` : `בחרתי ${j}.`
 }
 
 /* ── the "what to open tonight" board ─────────────────────────────── */

@@ -7,11 +7,11 @@ import { aiError, alexPrices, askAlex, canAsk, type AlexTurn } from '../lib/ai'
 import { coolerById } from '../data/modelsData'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
-import { ask, newCtx, type Ctx, type Entry } from '../lib/sommelier/engine'
+import { ask, newCtx, prefsLine, type Ctx, type Entry } from '../lib/sommelier/engine'
 import { ALCOHOL_WARNING } from './Legal'
 import { BottleImage } from './BottleImage'
 
-const ASK = ['מה לפתוח הערב?', 'מה מתאים לסטייק?', 'רוזה ישראלי עד 100 ₪', 'מה כדאי לשתות השנה?', 'מתנה לחבר שמבין ביין', 'מה ההבדל בין מרלו לקברנה?']
+const ASK = ['מה לפתוח הערב?', 'מה מתאים לסטייק?', 'רוזה ישראלי עד 100 ₪', 'מה כדאי לשתות השנה?', 'מה אני אוהב?', 'מתנה לחבר שמבין ביין', 'מה ההבדל בין מרלו לקברנה?']
 
 /** Alex's monogram: a gold seal with an italic A. */
 export function AlexSeal({ size = 48 }: { size?: number }) {
@@ -40,7 +40,7 @@ function Rich({ text }: { text: string }) {
   )
 }
 
-interface Turn extends AlexTurn { ids?: string[]; buy?: Wine[]; follow?: string[]; claude?: boolean }
+interface Turn extends AlexTurn { ids?: string[]; buy?: Wine[]; follow?: string[]; claude?: boolean; quiz?: boolean }
 
 /**
  * Alex, everyone's personal sommelier. He lives in the app itself: he reads
@@ -50,7 +50,7 @@ interface Turn extends AlexTurn { ids?: string[]; buy?: Wine[]; follow?: string[
  */
 export function AlexCard() {
   const { s, wine, dispatch } = useCellar()
-  const { select, say, setPeek } = useUi()
+  const { select, say, setPeek, setQuiz } = useUi()
   const [claude, setClaude] = useState(false)
   const [q, setQ] = useState('')
   const [log, setLog] = useState<Turn[]>([])
@@ -81,14 +81,16 @@ export function AlexCard() {
     setQ('')
     const history = log
     setLog(l => [...l, { who: 'me', text: t }]); setBusy('ask')
-    const a = ask({ q: t, cellar, journal: s.journal, wine, ctx })
+    const a = ask({ q: t, cellar, journal: s.journal, wine, ctx, prefs: s.prefs })
+    if (a.learn) dispatch({ t: 'prefs', prefs: a.learn })
     // a breath before answering, as a person would
     await new Promise(r => setTimeout(r, 380 + Math.min(700, a.text.length * 2)))
     if (!a.sure && claude) {
       // inside Claude, what Alex does not know goes to Claude
       abort.current = new AbortController()
       try {
-        const context = cellar.slice(0, 80).map(e => `${e.w.id} | ${e.w.name}${e.w.nameEn ? ` (${e.w.nameEn})` : ''} | ${e.w.vintage} | ${e.where} | peak ${e.w.peakFrom}-${e.w.peakTo} | ${e.w.price}`).join('\n')
+        const taste = s.prefs ? prefsLine(s.prefs, true) : ''
+        const context = (taste ? `The owner's taste: ${taste}\n` : '') + cellar.slice(0, 80).map(e => `${e.w.id} | ${e.w.name}${e.w.nameEn ? ` (${e.w.nameEn})` : ''} | ${e.w.vintage} | ${e.where} | peak ${e.w.peakFrom}-${e.w.peakTo} | ${e.w.price}`).join('\n')
         const r = await askAlex(t, context, history, abort.current.signal)
         if (r.text) {
           setLog(l => [...l, { who: 'alex', text: r.text, ids: r.wineIds.filter(id => unique.some(w => w.id === id)), claude: true }])
@@ -97,7 +99,7 @@ export function AlexCard() {
       } catch { /* fall back to Alex's own answer */ }
     }
     setCtx(a.ctx)
-    setLog(l => [...l, { who: 'alex', text: a.text, ids: a.wineIds.filter(id => unique.some(w => w.id === id)), buy: a.buy, follow: a.follow }])
+    setLog(l => [...l, { who: 'alex', text: a.text, ids: a.wineIds.filter(id => unique.some(w => w.id === id)), buy: a.buy, follow: a.follow, quiz: a.quiz }])
     setBusy(null)
   }
 
@@ -188,6 +190,7 @@ export function AlexCard() {
                     <p className="text-[11px] text-mist/80">מחירים מאתרי החנויות, לתאריך שנבדק · {ALCOHOL_WARNING}</p>
                   </div>
                 ) : null}
+                {t.quiz && <button type="button" onClick={() => setQuiz(true)} className="mt-3 min-h-11 rounded-full border border-gold/50 px-5 text-sm text-gold-2 hover:bg-gold/10">{s.prefs && !s.prefs.later ? 'לעדכון שאלון הטעם' : 'לשאלון הטעם (דקה)'}</button>}
                 {t.claude && <div className="mt-2 text-xs text-mist">בעזרת Claude</div>}
               </div>
             </motion.div>

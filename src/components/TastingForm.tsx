@@ -24,11 +24,16 @@ export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ב�
   const [score, setScore] = useState(88)
   const [pairing, setPairing] = useState('')
   const [notes, setNotes] = useState('')
+  const [date, setDate] = useState(today())
+  const id = wine?.id ?? wineId
+  // a bottle can't be tasted before its harvest
+  const w = wine ?? wines?.find(x => x.id === wineId)
+  const early = !!(w?.vintage && date && +date.slice(0, 4) < w.vintage)
 
   return (
     <form
       className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_200px]"
-      onSubmit={e => { e.preventDefault(); if (wineId) onSave({ id: uid(), wineId, date: today(), ...v, score, pairing, notes }) }}
+      onSubmit={e => { e.preventDefault(); if (id && !early) onSave({ id: uid(), wineId: id, date: date || today(), ...v, score, pairing, notes }) }}
     >
       <div className="grid gap-3">
         {wines && !wine && (
@@ -49,6 +54,7 @@ export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ב�
           </label>
         ))}
         <label className="grid gap-1 text-xs text-mist">התאמה לאוכל<input id="t-pairing" className="field" value={pairing} onChange={e => setPairing(e.target.value)} placeholder="אנטריקוט, ריזוטו פטריות…" /></label>
+        <label className="grid gap-1 text-xs text-mist">מתי שתית<input id="t-date" type="date" className="field" value={date} max={today()} onChange={e => setDate(e.target.value)} />{early && <span role="alert" className="text-xs text-gold-2">התאריך לפני בציר {w!.vintage}. כדאי לבחור את הבציר ששתית למעלה, או לתקן את התאריך.</span>}</label>
         <label className="grid gap-1 text-xs text-mist">רשמי טעימה<textarea id="t-notes" rows={2} className="field" value={notes} onChange={e => setNotes(e.target.value)} placeholder="אף, חך, סיומת" /></label>
       </div>
       <div className="flex flex-col items-center gap-3">
@@ -62,7 +68,7 @@ export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ב�
           style={{ ['--p' as string]: `${((score - 50) / 50) * 100}%` }}
           onChange={e => setScore(+e.target.value)}
         />
-        <MagneticButton variant="gold" type="submit" className="w-full">{submitLabel}</MagneticButton>
+        <MagneticButton variant="gold" type="submit" className="w-full" disabled={!id || early}>{submitLabel}</MagneticButton>
       </div>
     </form>
   )

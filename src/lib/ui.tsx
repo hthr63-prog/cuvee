@@ -28,6 +28,9 @@ interface Ui {
   /** a wine to read about that isn't in the cellar (from the list, or Alex) */
   peek: Wine | null
   setPeek: (w: Wine | null) => void
+  /** the taste questionnaire */
+  quiz: boolean
+  setQuiz: (b: boolean) => void
 }
 
 const C = createContext<Ui | null>(null)
@@ -43,6 +46,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<boolean | 'add'>(false)
   const [rating, setRating] = useState<string | null>(null)
   const [peek, setPeek] = useState<Wine | null>(null)
+  const [quiz, setQuiz] = useState(false)
 
   const burst = useCallback((x: number, y: number) => {
     const id = Date.now() + Math.random()
@@ -72,8 +76,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
     openScanner: (slot = null, tab = 'scan') => setScanner({ open: true, slot, tab }),
     closeScanner: () => setScanner(s => ({ ...s, open: false })),
     picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say,
-    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek,
-  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek])
+    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz,
+  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz])
 
   return <C.Provider value={v}>{children}</C.Provider>
 }

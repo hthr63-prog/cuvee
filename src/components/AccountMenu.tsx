@@ -9,6 +9,8 @@ import { AdminPanel, FireAdmin } from './AdminPanel'
 import { Transfer } from './Transfer'
 import { InstallHelp } from './InstallHelp'
 import { LegalLinks } from './Legal'
+import { useUi } from '../lib/ui'
+import { prefsLine } from '../lib/sommelier/engine'
 import { fireDeleteMe, fireMessage } from '../lib/fire'
 import { cellarKey, forgetDeviceAccount, type Me } from '../lib/auth'
 
@@ -63,6 +65,7 @@ export function LangMenu() {
 export function AccountButton() {
   const { account, s } = useCellar()
   const { me, env, logout, changed } = useAuth()
+  const { setQuiz } = useUi()
   const [open, setOpen] = useState(false)
   const [pw, setPw] = useState(false)
   const initial = me.name.trim().charAt(0).toUpperCase()
@@ -120,6 +123,8 @@ export function AccountButton() {
             <button type="button" onClick={() => { setOpen(false); logout() }} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">יציאה</button>
           </div>
           {pw && <div className="mt-4"><ChangePassword me={me} env={env} onDone={m => { setPw(false); changed(m) }} /></div>}
+
+          <TasteBox onOpen={() => { setOpen(false); setQuiz(true) }} />
 
           <InstallHelp />
 
@@ -184,6 +189,19 @@ function DeleteMe({ me, onGone }: { me: Me; onGone: () => void }) {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** What Alex knows about your taste, and the questionnaire to change it. */
+function TasteBox({ onOpen }: { onOpen: () => void }) {
+  const { s } = useCellar()
+  const line = s.prefs ? prefsLine(s.prefs, true) : ''
+  return (
+    <div className="mt-6 rounded-2xl border border-gold/25 bg-gold/[0.06] p-4">
+      <h3 className="text-lg font-medium">הטעם שלי</h3>
+      <p className="mt-1 text-sm leading-relaxed text-alabaster/85">{line ? `אלכס יודע: ${line}.` : 'עוד לא סיפרת לאלכס מה את/ה אוהב/ת. שאלון של דקה, ואז כל המלצה תהיה בשבילך.'}</p>
+      <button type="button" onClick={onOpen} className="mt-3 min-h-11 rounded-full border border-gold/50 px-5 text-sm text-gold-2 hover:bg-gold/10">{line ? 'עדכון שאלון הטעם' : 'לשאלון הטעם'}</button>
     </div>
   )
 }

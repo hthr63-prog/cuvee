@@ -18,8 +18,9 @@ import { HeroStage } from './components/HeroStage'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
-import { AuthGate, Mark } from './components/AuthGate'
+import { AuthGate, Brand, Mark } from './components/AuthGate'
 import { ConsentBanner, LegalLinks, LegalSheet } from './components/Legal'
+import { TasteQuiz } from './components/TasteQuiz'
 import { Onboarding } from './components/Onboarding'
 
 const SECTIONS = [
@@ -71,8 +72,7 @@ function Header() {
       <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
         <a href="#top" className="flex shrink-0 items-center gap-2">
           <Mark className="h-8 w-8" />
-          <span className="font-display text-2xl text-gold-2" dir="ltr">Cuvée</span>
-          <span className="font-display text-lg text-mist">המרתף</span>
+          <Brand />
         </a>
         {/* phones and small tablets have no room for the section links: the page itself is the navigation there */}
         <span className="flex-1 md:hidden" />
@@ -401,7 +401,7 @@ function Footer() {
   if (!s.fridges.length) return null
   return (
     <footer className="border-t border-white/[0.06] px-4 pb-28 pt-8 text-center text-sm text-mist">
-      <span className="font-display text-gold-2" dir="ltr">Cuvée</span> · נתוני הבקבוקים, חלונות השתייה ומפרטי המקררים הם הערכות · {account.status === 'local' ? 'הנתונים נשמרים בדפדפן הזה' : 'הנתונים נשמרים בחשבון שלך ומסונכרנים בין המכשירים'}
+      <span className="font-display text-gold-2">המרתף</span> · נתוני הבקבוקים, חלונות השתייה ומפרטי המקררים הם הערכות · {account.status === 'local' ? 'הנתונים נשמרים בדפדפן הזה' : 'הנתונים נשמרים בחשבון שלך ומסונכרנים בין המכשירים'}
       <div className="mt-2 text-xs opacity-70" dir="ltr" data-no-tr>Cellar photos: Richard Alvin; Stephanie Chapman, Denbies (CC BY 2.0, via Open Images)</div>
       <LegalLinks className="mt-4" />
     </footer>
@@ -436,7 +436,7 @@ function Cellar() {
             <SommelierPanel />
           </section>
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
-            <SectionHead id="journal" title="היסטוריית טעימות" sub="כל בקבוק שנפתח, עם ארומה, גוף וטאנינים, חמיצות, סיומת וציון מ־100." />
+            <SectionHead id="journal" title="היסטוריית טעימות" sub="כל יין ששתית, מהמקרר או מכל מקום אחר, גם מזמן: ארומה, גוף וטאנינים, חמיצות, סיומת וציון מ־100." />
             <TastingJournal />
           </section>
         </main>
@@ -447,6 +447,7 @@ function Cellar() {
           <WineStory />
           <CoolerSettingsSheet />
         </>}
+        <TasteQuiz />
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />
         <Toast />

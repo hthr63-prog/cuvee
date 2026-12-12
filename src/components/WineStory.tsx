@@ -146,7 +146,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
       {/* top bar */}
       <div className="absolute inset-x-0 top-0 z-30 grid h-16 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 backdrop-blur-md sm:px-8" style={{ background: 'rgb(239 231 218 / .96)' }}>
         <div className="min-w-0 truncate text-sm"><span className="font-semibold tracking-wide" style={{ color: accent }}>{w.winery}</span><span className="hidden opacity-60 sm:inline"> · {w.region}</span></div>
-        <div className="font-display text-xl" dir="ltr" style={{ color: accent }}>Cuvée</div>
+        <div className="font-display text-xl" style={{ color: accent }}>המרתף</div>
         <button type="button" onClick={onClose} aria-label="סגירה" className="flex h-11 w-11 items-center justify-center justify-self-end rounded-full border border-[#241713]/15 bg-white/40 text-lg transition-colors hover:bg-white/70">✕</button>
         <motion.div className="absolute inset-x-0 bottom-0 h-[2px] origin-left rtl:origin-right" style={{ scaleX: bar, background: accent }} />
       </div>

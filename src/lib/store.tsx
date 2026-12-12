@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
-import type { Bottle, CellarState, CoolerModel, Fridge, Lang, Saved, Slot, Tasting, Wine } from './types'
+import type { Bottle, CellarState, CoolerModel, Fridge, Lang, Prefs, Saved, Slot, Tasting, Wine } from './types'
 import { COOLERS, coolerById, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { fitToModel, key, uid } from './logic'
@@ -15,7 +15,8 @@ type Action =
   | { t: 'move'; uid: string; to: Slot }
   | { t: 'add'; wine: Wine; slot: Slot | null; count?: number; uid?: string }
   | { t: 'remove'; uid: string }
-  | { t: 'taste'; tasting: Tasting; openUid?: string }
+  | { t: 'taste'; tasting: Tasting; openUid?: string; wine?: Wine }
+  | { t: 'prefs'; prefs: Prefs }
   | { t: 'fridge-add'; modelId: string; name: string }
   | { t: 'fridge-switch'; id: string }
   | { t: 'fridge-rename'; id: string; name: string }
@@ -114,8 +115,13 @@ function reduce(s: Saved, a: Action): Saved {
     }
     case 'remove':
       return onActive(s, f => ({ ...f, bottles: f.bottles.filter(b => b.uid !== a.uid) }))
-    case 'taste':
-      return onActive({ ...s, journal: [a.tasting, ...s.journal] }, f => (a.openUid ? { ...f, bottles: f.bottles.filter(b => b.uid !== a.openUid) } : f))
+    case 'prefs':
+      return { ...s, prefs: { ...a.prefs, at: Date.now() } }
+    case 'taste': {
+      // a wine tasted elsewhere (not in the cellar) is kept, so the journal knows it
+      const customWines = a.wine?.custom && !s.customWines.some(w => w.id === a.wine!.id) ? [...s.customWines, a.wine] : s.customWines
+      return onActive({ ...s, customWines, journal: [a.tasting, ...s.journal] }, f => (a.openUid ? { ...f, bottles: f.bottles.filter(b => b.uid !== a.openUid) } : f))
+    }
     case 'fridge-add': {
       const f: Fridge = { id: uid(), name: a.name, modelId: a.modelId, temps: defaultTemps(a.modelId), bottles: [] }
       return { ...s, fridges: [...s.fridges, f], active: f.id }
