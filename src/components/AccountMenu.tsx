@@ -8,6 +8,9 @@ import { ChangePassword, useAuth } from './AuthGate'
 import { AdminPanel, FireAdmin } from './AdminPanel'
 import { Transfer } from './Transfer'
 import { InstallHelp } from './InstallHelp'
+import { LegalLinks } from './Legal'
+import { fireDeleteMe, fireMessage } from '../lib/fire'
+import { cellarKey, forgetDeviceAccount, type Me } from '../lib/auth'
 
 const STATUS_TEXT: Record<string, string> = {
   connecting: 'מתחבר לחשבון…',
@@ -133,6 +136,8 @@ export function AccountButton() {
           <h3 className="mt-6 mb-2 text-lg font-medium">שפה</h3>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" data-no-tr><LangGrid /></div>
           {machineTranslated() && <p className="mt-2 text-xs text-mist">התרגום לשפה זו נעשה בעזרת Claude ונשמר במכשיר.</p>}
+          <DeleteMe me={me} onGone={() => { setOpen(false); logout() }} />
+          <LegalLinks className="mt-6 border-t border-white/10 pt-4" />
         </div>
       </Sheet>
     </>
@@ -148,4 +153,37 @@ function LangGrid() {
         className={`min-h-10 rounded-xl border px-3 text-sm ${on ? 'border-gold/60 bg-gold/10 text-gold-2' : 'border-white/10 hover:border-white/25'}`}>{l.label}</button>
     )
   })
+}
+
+/** The right to be forgotten: the cellar, its photos and the sign-in, gone. */
+function DeleteMe({ me, onGone }: { me: Me; onGone: () => void }) {
+  const [step, setStep] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (me.mode === 'cloud') return <p className="mt-6 text-xs text-mist">למחיקת החשבון והנתונים בגרסה שבתוך Claude, פנו למנהל האפליקציה.</p>
+  const go = async () => {
+    setBusy(true); setErr('')
+    try {
+      if (me.mode === 'fire') await fireDeleteMe()
+      else forgetDeviceAccount(me.key)
+      try { localStorage.removeItem(cellarKey(me)) } catch { /* private mode */ }
+      onGone()
+    } catch (e) { setErr(me.mode === 'fire' ? fireMessage(e) : 'המחיקה לא הצליחה. נסו שוב.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="mt-6">
+      {step === 0 ? (
+        <button type="button" onClick={() => setStep(1)} className="min-h-11 text-sm text-mist underline underline-offset-4 hover:text-[#e07a5f]">מחיקת החשבון והנתונים</button>
+      ) : (
+        <div role="alert" className="rounded-2xl border border-[#e07a5f]/40 bg-[#e07a5f]/10 p-4 text-sm">
+          <p>{me.mode === 'fire' ? 'המרתף, התמונות וההתחברות יימחקו לצמיתות, מכל המכשירים. אי אפשר לבטל.' : 'המשתמש והמרתף יימחקו מהדפדפן הזה. אי אפשר לבטל.'} כדאי לשמור קודם עותק ב״העברת מרתף״.</p>
+          {err && <p className="mt-2 text-[#e07a5f]">{err}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={go} className="min-h-11 rounded-full bg-[#e07a5f] px-4 font-medium text-obsidian disabled:opacity-60">{busy ? 'מוחק…' : 'כן, למחוק הכל'}</button>
+            <button type="button" onClick={() => setStep(0)} className="min-h-11 rounded-full border border-white/15 px-4">ביטול</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }

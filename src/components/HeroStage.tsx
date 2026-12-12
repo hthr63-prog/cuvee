@@ -5,6 +5,7 @@ import cellarImg from '../assets/cellar.webp'
 import glassImg from '../assets/glass.webp'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { sizeOf } from '../lib/bottle'
 import { coolerById } from '../data/modelsData'
 import { Rolling } from './Bits'
 import { MagneticButton } from './MagneticButton'
@@ -88,15 +89,15 @@ function Glass({ p, wide }: { p: MotionValue<number>; wide: boolean }) {
   )
 }
 
-function Stat({ p, at, label, value, side }: { p: MotionValue<number>; at: number; label: string; value: React.ReactNode; side: 'r' | 'l' }) {
-  const o = useTransform(p, [at, at + 0.06, 0.46, 0.53], [0, 1, 1, 0])
+function Stat({ p, at, label, value, side, small }: { p: MotionValue<number>; at: number; label: string; value: React.ReactNode; side: 'r' | 'l'; small?: boolean }) {
+  const o = useTransform(p, [at, at + 0.06, 0.5, 0.56], [0, 1, 1, 0])
   const x = useTransform(p, [at, at + 0.08], [side === 'r' ? 60 : -60, 0])
   const blur = useTransform(p, [at, at + 0.06], [8, 0])
   const filter = useMotionTemplate`blur(${blur}px)`
   return (
     <motion.div style={{ opacity: o, x, filter }} className={`border-white/15 py-1 ${side === 'r' ? 'border-r pr-4 text-right' : 'border-l pl-4 text-left'}`}>
-      <div className="text-sm text-mist">{label}</div>
-      <div className="font-display text-[clamp(30px,4vw,52px)] leading-tight">{value}</div>
+      <div className={`${small ? 'text-xs' : 'text-sm'} text-mist`}>{label}</div>
+      <div className={`font-display leading-tight ${small ? 'whitespace-nowrap text-[clamp(22px,6.6vw,30px)]' : 'text-[clamp(30px,4vw,52px)]'}`}>{value}</div>
     </motion.div>
   )
 }
@@ -120,6 +121,9 @@ export function HeroStage() {
   const value = all.reduce((a, x) => a + x.w.price, 0)
   const peak = all.filter(x => status(x.w) === 'peak').length
   const soon = all.filter(x => ['soon', 'past'].includes(status(x.w))).length
+  const ml = all.reduce((a, x) => a + sizeOf(x.w), 0)
+  const litres = ml % 1000 === 0 ? String(ml / 1000) : (ml / 1000).toFixed(ml < 10000 ? 2 : 1).replace(/0$/, '')
+  const countries = new Set(all.map(x => x.w.country).filter(Boolean)).size
 
   const titleL = useTransform(p, [0, 0.3], ['0vw', '-38vw'])
   const titleR = useTransform(p, [0, 0.3], ['0vw', '38vw'])
@@ -155,19 +159,23 @@ export function HeroStage() {
         {/* the cellar in numbers, along the aisle */}
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 hidden -translate-y-1/2 justify-between px-[6vw] md:flex">
           <div className="grid gap-10">
-            <Stat p={p} at={0.16} side="r" label="בקבוקים במרתף" value={<Rolling value={all.length} />} />
-            <Stat p={p} at={0.26} side="r" label="בשיאם עכשיו" value={<Rolling value={peak} />} />
+            <Stat p={p} at={0.14} side="r" label="בקבוקים במרתף" value={<Rolling value={all.length} />} />
+            <Stat p={p} at={0.22} side="r" label="בשיאם עכשיו" value={<Rolling value={peak} />} />
+            <Stat p={p} at={0.30} side="r" label="ליטרים במרתף" value={litres} />
           </div>
           <div className="grid gap-10">
-            <Stat p={p} at={0.21} side="l" label="שווי משוער" value={ils(value)} />
-            <Stat p={p} at={0.31} side="l" label="לפתוח בקרוב" value={<Rolling value={soon} />} />
+            <Stat p={p} at={0.18} side="l" label="שווי משוער" value={ils(value)} />
+            <Stat p={p} at={0.26} side="l" label="לפתוח בקרוב" value={<Rolling value={soon} />} />
+            <Stat p={p} at={0.34} side="l" label="מדינות" value={<Rolling value={countries} />} />
           </div>
         </div>
-        <div className="pointer-events-none absolute inset-x-4 top-20 z-20 grid grid-cols-2 gap-x-6 gap-y-3 md:hidden">
-          <Stat p={p} at={0.16} side="r" label="בקבוקים" value={<Rolling value={all.length} />} />
-          <Stat p={p} at={0.21} side="l" label="שווי" value={ils(value)} />
-          <Stat p={p} at={0.26} side="r" label="בשיאם" value={<Rolling value={peak} />} />
-          <Stat p={p} at={0.31} side="l" label="לפתוח בקרוב" value={<Rolling value={soon} />} />
+        <div className="pointer-events-none absolute inset-x-4 top-20 z-20 grid grid-cols-3 gap-x-3 gap-y-3 md:hidden">
+          <Stat small p={p} at={0.16} side="r" label="בקבוקים" value={<Rolling value={all.length} />} />
+          <Stat small p={p} at={0.19} side="r" label="שווי" value={ils(value)} />
+          <Stat small p={p} at={0.22} side="r" label="ליטרים" value={litres} />
+          <Stat small p={p} at={0.26} side="r" label="בשיאם" value={<Rolling value={peak} />} />
+          <Stat small p={p} at={0.29} side="r" label="לפתוח בקרוב" value={<Rolling value={soon} />} />
+          <Stat small p={p} at={0.32} side="r" label="מדינות" value={<Rolling value={countries} />} />
         </div>
 
         {/* a line for the glass at the end of the aisle */}

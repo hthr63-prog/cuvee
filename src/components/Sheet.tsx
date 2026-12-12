@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+const open_: object[] = []
+
 /**
  * Glass sheet: bottom sheet on phones, centred panel on larger screens.
  * Portalled to <body> so a blurred/transformed ancestor (e.g. the sticky header) can't trap its fixed overlay.
@@ -9,11 +11,14 @@ import { createPortal } from 'react-dom'
 export function Sheet({ open, onClose, children, label, wide }: { open: boolean; onClose: () => void; children: ReactNode; label: string; wide?: boolean }) {
   useEffect(() => {
     if (!open) return
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // sheets can stack (a legal page over the account sheet): Escape closes only the top one
+    const me = {}
+    open_.push(me)
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && open_[open_.length - 1] === me) { e.preventDefault(); onClose() } }
     window.addEventListener('keydown', k)
     const o = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = o }
+    return () => { window.removeEventListener('keydown', k); open_.splice(open_.indexOf(me), 1); document.body.style.overflow = o }
   }, [open, onClose])
 
   return createPortal(

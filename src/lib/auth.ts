@@ -99,6 +99,7 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export const deviceAccounts = () => read<Record<string, DeviceRecord>>(DEVICE, {})
 export const saveDeviceAccount = (r: DeviceRecord) => write(DEVICE, { ...deviceAccounts(), [r.key]: r })
+export const forgetDeviceAccount = (key: string) => { const all = deviceAccounts(); delete all[key]; write(DEVICE, all) }
 export const storageOk = () => write('cuvee-probe', 1)
 
 export const getSession = () => read<Session | null>(SESSION, null)

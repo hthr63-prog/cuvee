@@ -13,7 +13,7 @@ import { MARKET } from '../../data/winesData'
 import { catalogWine } from '../compose'
 import { ACID, BODY, COUNTRIES, DISHES, DRY_WORDS, GRAPES, KOSHER_WORDS, REGIONS, SWEET_WORDS, TANNIN, TOPICS, TYPE_WORDS, WINERY_AREA, type Dish, type Grape, type Region, type Topic } from './kb'
 import { grapesOf } from './profile'
-import { anyOf, decantText, has, list, longest, norm, pick, tokens } from './text'
+import { anyOf, decantText, has, list, longest, norm, pick, spell, tokens } from './text'
 
 /** One bottle in the cellar, with where it stands. */
 export interface Entry { uid: string; w: Wine; fridge: string; where: string; tray: boolean }
@@ -32,6 +32,21 @@ export interface Filters {
   area?: string
   /** a winery, by its catalogue name */
   winery?: string
+  /** which bubbles: Champagne itself, cava, prosecco, crémant, sweet moscato */
+  sparkle?: Sparkle
+}
+type Sparkle = 'champagne' | 'cava' | 'prosecco' | 'cremant' | 'moscato'
+const SPARKLE_NAME: Record<Sparkle, string> = { champagne: 'שמפניה', cava: 'קאווה', prosecco: 'פרוסקו', cremant: 'קרמן', moscato: 'מוסקטו מבעבע' }
+/** Which kind of bubbles a wine is, by its name, region and country. */
+function sparkleOf(w: Wine): Sparkle | null {
+  if (w.type !== 'sparkling') return null
+  const s = norm(`${w.name} ${w.nameEn} ${w.region} ${w.winery} ${w.wineryEn ?? ''}`)
+  if (/קרמן|cremant/.test(s)) return 'cremant'
+  if (/שמפ|champagne/.test(s) && (w.country === 'צרפת' || !w.country)) return 'champagne'
+  if (/פרוסקו|prosecco/.test(s)) return 'prosecco'
+  if (/קאווה|cava\b/.test(s) || w.country === 'ספרד') return 'cava'
+  if (/מוסקט|moscato|אסטי|asti/.test(s)) return 'moscato'
+  return null
 }
 
 type Intent = 'pair' | 'pick' | 'occasion' | 'buy' | 'soon' | 'wait' | 'peak' | 'wine' | 'where' | 'grape' | 'compare' | 'region' | 'topic'
@@ -46,7 +61,10 @@ export interface Ctx {
   focus?: Wine
   /** guests at the event we are planning */
   guests?: number
+  /** the present we are choosing: for whom, and whether they know wine */
+  gift?: Gift
 }
+interface Gift { who?: string; expert?: boolean; novice?: boolean }
 export const newCtx = (): Ctx => ({ filters: {}, shown: [] })
 
 export interface Answer {
@@ -74,7 +92,7 @@ const W = {
   info: ['מה זה', 'מה זו', 'מהו', 'מהי', 'ספר לי', 'תספר', 'תסביר', 'הסבר', 'מה ההבדל', 'מה אתה יודע על', 'מה הכוונה', 'איך', 'למה', 'יתרון', 'יתרונות', 'היתרון', 'חסרון', 'חסרונות', 'למה כדאי', 'what is', 'explain', 'tell me'],
   where: ['איפה', 'באיזה מדף', 'באיזה מקרר', 'איפה נמצא', 'איפה שמתי', 'where'],
   buy: ['לקנות', 'קנייה', 'לקניה', 'לקנייה', 'להזמין', 'בחנות', 'שווה לקנות', 'לרכוש', 'מה חסר', 'buy', 'shop'],
-  gift: ['מתנה', 'למתנה', 'gift'],
+  gift: ['מתנה', 'למתנה', 'כמתנה', 'מתנות', 'להפתיע', 'להביא למארחים', 'gift', 'present'],
   soon: ['לשתות השנה', 'השנה', 'בקרוב', 'דחוף', 'לפני שיעבור', 'לפני שיתקלקל', 'עומד לעבור', 'עוברים', 'עבר את', 'לא לחכות', 'לפתוח קודם', 'להזדרז', 'soon', 'this year'],
   wait: ['לשמור', 'להמתין', 'ליישן', 'לא לפתוח', 'לחכות', 'צעירים', 'צעיר מדי', 'מתי יהיה מוכן', 'keep', 'age'],
   peak: ['בשיא', 'בשיאו', 'בשיאם', 'מוכן לשתייה', 'מוכנים', 'peak', 'ready'],
@@ -108,9 +126,20 @@ const OCCASIONS: { id: string; label: string; words: string[] }[] = [
   { id: 'winter', label: 'ערב חורף', words: ['חורף', 'קר בחוץ', 'גשם', 'קר', 'winter', 'cold'] },
 ]
 
-function filtersOf(t: string): Filters {
+function filtersOf(t0: string): Filters {
+  const t = t0.replace(/₪\s*(\d+)/g, '$1 ₪')
   const f: Filters = {}
   for (const x of TYPE_WORDS) if (anyOf(t, x.words)) { f.type = x.type; break }
+  // "ברוט", but not "ברוטב"
+  if (!f.type && /(^| )[והבלמשכ]{0,3}ברוט( |$)/.test(t)) f.type = 'sparkling'
+  // "שמפניה" is also what many call any bubbles: Champagne first, and the rest if there's none
+  if (anyOf(t, ['קרמן', 'cremant'])) f.sparkle = 'cremant'
+  else if (anyOf(t, ['שמפניה', 'שמפאן', 'champagne'])) f.sparkle = 'champagne'
+  else if (anyOf(t, ['קאווה', 'cava'])) f.sparkle = 'cava'
+  else if (anyOf(t, ['פרוסקו', 'prosecco'])) f.sparkle = 'prosecco'
+  else if (anyOf(t, ['מוסקטו', 'אסטי', 'moscato', 'asti'])) f.sparkle = 'moscato'
+  if (f.sparkle && !f.type) f.type = 'sparkling'
+  if (f.sparkle && f.type !== 'sparkling') delete f.sparkle
   const between = t.match(/בין (\d{2,6}) (?:ל|לבין |ו)?(\d{2,6})/)
   const max = t.match(/(?:עד|מתחת ל|מתחת|פחות מ|לא יותר מ|מקסימום|תקציב(?: של)?|under|below|max)\s*(\d{2,6})/)
   const min = t.match(/(?:מעל|יותר מ|לפחות|above|over)\s*(\d{2,6})/)
@@ -141,7 +170,7 @@ function filtersOf(t: string): Filters {
   if (anyOf(t, ['רך', 'רכה', 'רכים', 'עגול', 'עגולה', 'בלי טאנינים', 'טאנינים רכים', 'soft', 'smooth'])) f.soft = true
   if (anyOf(t, ['רענן', 'רעננה', 'רעננים', 'פריך', 'פריכה', 'crisp', 'fresh'])) f.fresh = true
   const rg = REGIONS.find(r => anyOf(t, r.names))
-  if (rg) f.area = rg.he
+  if (rg && !(f.sparkle === 'champagne' && rg.he === 'שמפאן')) f.area = rg.he
   const wy = wineryIn(t)
   if (wy) f.winery = wy
   if (anyOf(t, W.cheap)) f.cheap = true
@@ -185,6 +214,7 @@ const coreOf = (s: string) => norm(s).replace(/^(יקבי|יקב) /, '')
 // winery names that are also everyday words or places: only with "יקב" in front
 const COMMON = new Set(['מדבר', 'גבעות', 'אדיר', 'סגל', 'מטר', 'ירושלים', 'כרמל', 'תבור', 'שילה', 'בזלת', 'צובה', 'מוני', 'טורא', 'תניא', 'כישור', 'עגור', 'להט', 'אמפורה', 'דדה', 'זיו', 'יער', 'בת שלמה', 'ספר', 'גליל', 'גולן', 'נגב'].map(norm))
 const BRANDS: Record<string, string> = { 'ירדן': 'יקבי רמת הגולן', 'גמלא': 'יקבי רמת הגולן', 'yarden': 'יקבי רמת הגולן', 'gamla': 'יקבי רמת הגולן' }
+const COUNTRY_WORDS = new Set(COUNTRIES.flatMap(c => [c.he, ...c.words]).map(norm))
 const AREA_WORDS = new Set(REGIONS.flatMap(r => r.names.map(norm)))
 let WY: { core: string; name: string }[] | null = null
 /** A winery the question names: "something from Recanati", "יקב טפרברג". */
@@ -193,7 +223,7 @@ function wineryIn(t: string): string | undefined {
   WY ??= WINERIES.map(w => ({ core: coreOf(w.name), name: w.name })).filter(w => w.core.length >= 3).sort((a, b) => b.core.length - a.core.length)
   for (const w of WY) {
     if (has(t, 'יקב ' + w.core) || has(t, 'יקבי ' + w.core)) return w.name
-    if (w.core.length >= 4 && !COMMON.has(w.core) && !AREA_WORDS.has(w.core) && has(t, w.core)) return w.name
+    if (w.core.length >= 4 && !COMMON.has(w.core) && !AREA_WORDS.has(w.core) && !COUNTRY_WORDS.has(w.core) && has(t, w.core)) return w.name
   }
 }
 
@@ -284,6 +314,7 @@ function fitFilters(w: Wine, f: Filters): boolean {
   if (f.fresh && w.acidity < 4) return false
   if (f.area && !inArea(w, f.area)) return false
   if (f.winery && coreOf(w.winery) !== coreOf(f.winery)) return false
+  if (f.sparkle && sparkleOf(w) !== f.sparkle) return false
   return true
 }
 
@@ -343,6 +374,8 @@ function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f: Fil
     if (occasion) s += occasionScore(w, occasion).s
     if (prof) s -= Math.sqrt([w.body, w.tannin, w.acidity, w.sweetness, w.oak].reduce((a, v, i) => a + (v - prof.ideal[i]) ** 2, 0)) * 6
     if (max) s += (w.price / max) * 10 // within the budget, more is usually better
+    // no budget given: a sensible bottle, not the cheapest or a collector's piece
+    else if (!f.special && !f.min && w.price) s -= Math.abs(Math.log(w.price / (f.sparkle === 'champagne' ? 300 : f.type === 'sparkling' ? 130 : 150))) * 9
     if (f.special) s += Math.min(25, w.price / 40)
     if (f.sweet) s += w.sweetness * 4
     // off-dry only when asked for
@@ -352,16 +385,20 @@ function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f: Fil
     if (w.country === 'ישראל') s += 3
     if (w.market && !w.market.estimate) s += 2 // on a shelf right now
     return { w, s }
-  }).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.w)
+  }).sort((a, b) => b.s - a.s).reduce<Wine[]>((acc, x) => {
+    // three different wineries, unless one was asked for
+    if (acc.length < n && (f.winery || !acc.some(y => coreOf(y.winery) === coreOf(x.w.winery)))) acc.push(x.w)
+    return acc
+  }, [])
 }
 const sizeTag = (w: Wine) => SIZE_SHORT[sizeOf(w)] ? ` (${SIZE_SHORT[sizeOf(w)]})` : ''
-const buyLine = (ws: Wine[]) => ws.map(w => `• ${w.winery && !w.name.includes(w.winery.replace(/^יקבי? /, '')) ? w.winery + ', ' : ''}${w.name}${sizeTag(w)} · ${ils(w.price)}${w.market && !w.market.estimate ? ` ב${w.market.store}` : ''}`).join('\n')
+const buyLine = (ws: Wine[]) => ws.map(w => `• ${w.winery && !w.name.includes(w.winery.replace(/^יקבי? /, '')) && !(/[א-ת]/.test(w.name) && !/[א-ת]/.test(w.winery)) ? w.winery + ', ' : ''}${w.name}${sizeTag(w)} · ${ils(w.price)}${w.market && !w.market.estimate ? ` ב${w.market.store}` : ''}`).join('\n')
 
 const TYPE_NOUN: Record<WineType, string> = { red: 'יין אדום', white: 'יין לבן', rose: 'רוזה', sparkling: 'מבעבע', dessert: 'יין קינוח' }
 const ADJ: Record<string, [string, string]> = { 'ישראל': ['ישראלי', 'ישראלי'], 'צרפת': ['צרפתי', 'צרפתי'], 'איטליה': ['איטלקי', 'איטלקי'], 'ספרד': ['ספרדי', 'ספרדי'], 'פורטוגל': ['פורטוגלי', 'פורטוגלי'], 'גרמניה': ['גרמני', 'גרמני'] }
 /** "רוזה ישראלי, חצי יבש או מתוק, מרמת הגולן, עד ₪120, לדג" */
 function describe(f: Filters, d?: Dish | null): string {
-  const noun = f.type ? TYPE_NOUN[f.type] : f.grape ? GRAPES.find(g => g.id === f.grape)!.he : 'יין'
+  const noun = f.sparkle ? SPARKLE_NAME[f.sparkle] : f.type ? TYPE_NOUN[f.type] : f.grape ? GRAPES.find(g => g.id === f.grape)!.he : 'יין'
   const style = [f.light ? 'קליל' : f.full ? 'מלא' : '', f.soft ? 'רך' : '', f.fresh ? 'רענן' : '', f.unoaked ? 'בלי עץ' : f.oaky ? 'עם עץ' : ''].filter(Boolean).join(' ')
   const head = [noun, style, f.country && !f.area ? ADJ[f.country]?.[0] ?? `מ${f.country}` : '', f.kosher ? KASHRUT_LABEL[f.kosher] : '', f.dry ? 'יבש' : '',
     f.winery ? `של ${f.winery.replace(/^(יקבי|יקב) /, '')}` : ''].filter(Boolean).join(' ')
@@ -373,7 +410,7 @@ function describe(f: Filters, d?: Dish | null): string {
   const price = f.min && f.max ? `בין ${ils(f.min)} ל־${ils(f.max)}` : f.max ? `עד ${ils(f.max)}` : f.min ? `מעל ${ils(f.min)}` : ''
   return parts.join(', ') + (price ? ' ' + price : '') + (d ? `, ל${d.label}` : '')
 }
-const DROP_LABEL: Partial<Record<keyof Filters, string>> = { sweet: 'המתיקות', dry: 'היובש', light: 'הקלילות', full: 'הגוף המלא', unoaked: 'בלי העץ', oaky: 'העץ', soft: 'הרכות', fresh: 'הרעננות', area: 'האזור', winery: 'היקב', grape: 'הזן', size: 'גודל הבקבוק', kosher: 'הכשרות', country: 'המדינה', min: 'המחיר המינימלי', max: 'התקציב' }
+const DROP_LABEL: Partial<Record<keyof Filters, string>> = { sparkle: 'סוג הבועות המדויק', sweet: 'המתיקות', dry: 'היובש', light: 'הקלילות', full: 'הגוף המלא', unoaked: 'בלי העץ', oaky: 'העץ', soft: 'הרכות', fresh: 'הרעננות', area: 'האזור', winery: 'היקב', grape: 'הזן', size: 'גודל הבקבוק', kosher: 'הכשרות', country: 'המדינה', min: 'המחיר המינימלי', max: 'התקציב' }
 const DROP_ORDER = Object.keys(DROP_LABEL) as (keyof Filters)[]
 
 /** What to buy: everything asked for, or the nearest thing and the conditions that had to give. */
@@ -391,6 +428,79 @@ function relaxed(inp: Input, f: Filters, d: Dish | null, occ: string | null, ski
   return { buy, dropped }
 }
 
+const SPARKLE_NOTE: Record<Sparkle | 'any', string> = {
+  champagne: 'שמפניה אמיתית מגיעה רק מחבל שמפאן בצרפת. ״NV״ על התווית הוא הסגנון הקבוע של הבית, ומוכן לשתייה; שמפניית בציר נעשית רק בשנים טובות ומתיישנת יפה. ברוט הוא היבש והנפוץ, דמי סק חצי מתוק.\nאותה שיטה בפחות מחצי מחיר: קאווה, קרמן או מבעבע ישראלי כמו ירדן בלאן דה בלאן.',
+  cava: 'קאווה היא המבעבע של ספרד, בעיקר מפנדס שבקטלוניה, ונעשית באותה שיטה כמו שמפניה (תסיסה שנייה בבקבוק) בשליש מהמחיר. יבשה, לימונית, ומצוינת לטאפאס ולמטוגנים.',
+  prosecco: 'פרוסקו מגיע מצפון־מזרח איטליה, מענבי גלרה, ותוסס בפעם השנייה במיכל: פירותי, קליל ונגיש. מושלם לאפריטיף, לבראנץ׳ ולשפריץ. ״Extra Dry״ על פרוסקו מתוק מעט יותר מברוט.',
+  cremant: 'קרמן הוא מבעבע צרפתי מחוץ לשמפאן (אלזס, בורגונדי, לואר), באותה שיטה בדיוק ובשליש מהמחיר. אחת התמורות הטובות בעולם הבועות.',
+  moscato: 'מוסקטו ד׳אסטי הוא מבעבע עדין, מתוק וארומטי, עם מעט אלכוהול (5–6%). מצוין לקינוח פירות ולמי שלא אוהב יין יבש.',
+  any: 'לחגיגה ולארוחה: ברוט בשיטה המסורתית (שמפניה, קאווה, קרמן או מבעבע ישראלי). לאפריטיף קליל: פרוסקו. לקינוח: מוסקטו ד׳אסטי. מגישים ב־6–8°.',
+}
+
+/* ── presents ─────────────────────────────────────────────────────── */
+
+const WHO = 'אבא|אמא|הורים|חותן|חותני|חמי|חמות|חמותי|חמתי|בוס|מנהל|מנהלת|חבר|חברה|דוד|דודה|סבא|סבתא|אח|אחות|גיס|גיסה|מורה|מורים|שכן|שכנים|שכנה|מארח|מארחים|מארחת|קולגה|קולגות|לקוח|לקוחה|לקוחות|שותף|שותפה|רופא|רופאה|זוג'
+/** "לקנות לאבא של בת הזוג, הוא מבין": a present, for whom, and how much they know. */
+function giftOf(t: string, shopping: boolean): Gift | null {
+  const m = shopping || anyOf(t, ['להביא', 'מביא', 'מביאה', 'מביאים']) ? t.match(new RegExp(`(?:^| )ל(?:ה)?(${WHO})((?: של (?:ה)?[^ ]+(?: (?!שלי|שלנו|הוא|היא)[^ ]+)?)?)(?= |$)`)) : null
+  const expert = anyOf(t, ['הוא מבין', 'היא מבינה', 'הם מבינים', 'מבין ביין', 'מבינה ביין', 'מבינים ביין', 'מבין בזה', 'מבינה בזה', 'מבין גדול', 'אספן', 'אספנית', 'חובב יין', 'חובבת יין', 'חובבי יין', 'אוהב יין טוב', 'אוהבת יין טוב', 'יודע יין', 'שותה הרבה יין', 'מבין עניין'])
+  const novice = anyOf(t, ['לא מבין', 'לא מבינה', 'לא מבינים', 'לא שותה הרבה', 'לא כל כך שותה', 'לא מכיר', 'לא מכירה', 'מתחיל', 'מתחילה'])
+  if (!m && !anyOf(t, W.gift) && !expert && !novice) return null
+  const g: Gift = {}
+  if (m) g.who = (m[1] + (m[2] ?? '')).replace(/ (שלי|שלנו)$/, '').replace(/^ה/, '').replace(/ה(בת|בן) זוג/, '$1 הזוג')
+  if (novice) g.novice = true
+  else if (expert) g.expert = true
+  return g
+}
+
+/** he, she or they, by who the present is for: [masculine, feminine, plural] */
+function gender(who?: string): (m: string, f: string, p: string) => string {
+  const w = (who ?? '').split(' ')[0]
+  const g = /^(הורים|מארחים|שכנים|לקוחות|קולגות|מורים|זוג)$/.test(w) ? 2 : /^(אמא|חמות|חמותי|חמתי|סבתא|דודה|אחות|גיסה|שכנה|מארחת|חברה|מנהלת|לקוחה|שותפה|רופאה)$/.test(w) ? 1 : 0
+  return (m, f, p) => [m, f, p][g]
+}
+const ILAWS = /חותן|חותני|חמי|חמות|חמותי|חמתי|של (?:ה)?(?:בת|בן) (?:ה)?זוג|של (?:ה)?חבר(?:ה)?|של אשתי|של בעלי/
+/** A present: the bottles, and why these, for this person. */
+function giftAnswer(inp: Input, f0: Filters, g: Gift, d: Dish | null, prev?: Ctx): Answer {
+  const f: Filters = { ...f0 }
+  if (!f.max && !f.cheap && !f.min) { if (g.expert) { f.min = 200; f.max = 480 } else if (g.novice) { f.min = 90; f.max = 220 } else { f.min = 130; f.max = 320 } }
+  const anyType = !f.type && !f.grape
+  const main = relaxed(inp, anyType ? { ...f, type: 'red' } : f, d, 'impress', prev?.buy?.map(mkey))
+  const caps = new Map<string, number>()
+  // for someone who knows wine, not three bottles from the same country
+  const pool = g.expert ? buyFor(inp.cellar, inp.journal, inp.wine, anyType ? { ...f, type: 'red' } : f, d, 'impress', 8, prev?.buy?.map(mkey)) : main.buy
+  let picks = (pool.length ? pool : main.buy).filter(w => { const n = caps.get(w.country) ?? 0; if (n >= 2) return false; caps.set(w.country, n + 1); return true }).slice(0, anyType ? 2 : 3)
+  if (picks.length < 2) picks = main.buy.slice(0, 3)
+  const bubbles = anyType ? buyFor(inp.cellar, inp.journal, inp.wine, { ...f, type: 'sparkling', ...(g.expert ? { sparkle: 'champagne' as const } : {}) }, null, 'celebrate', 1)[0] : undefined
+  const buy = [...picks, ...(bubbles ? [bubbles] : [])]
+  const who = g.who ? `ל${g.who}` : ''
+  const G = gender(g.who)
+  const range = f.min && f.max ? `${ils(f.min)}–${ils(f.max)}` : f.max ? `עד ${ils(f.max)}` : ''
+  const ctx: Ctx = { intent: 'buy', filters: f0, dish: d?.id, occasion: 'impress', shown: [], buy, gift: g, focus: undefined }
+  if (!buy.length) return out(`לא מצאתי במדפים מתנה שמתאימה בדיוק. אפשר לנסות טווח מחירים אחר?`, ctx, [], ['עד ₪200', 'משהו מיוחד יותר'])
+  const again = !!prev?.gift
+  const desc = describe(f0, d)
+  // the second time round, no speech: what changed, and the bottles
+  const intro = again
+    ? `${pick(['הבנתי.', 'מעולה, זה עוזר.', 'סגור.'])} אז ${[Object.keys(f0).length ? desc : '', range && !f0.max ? `בטווח ${range}` : '', g.expert ? 'ועדיין ברמה של מי שמבין' : g.novice ? 'ועדיין נגיש' : ''].filter(Boolean).join(', ')}:`
+    : g.expert
+    ? `מתנה ${who || 'למי'} ש${G('מבין', 'מבינה', 'מבינים')} ביין: הייתי מוותר על הבקבוק שכולם מכירים מהסופר, והולך על יין עם סיפור, מיקב רציני, מסדרה עליונה או מאזור קלאסי.${range ? ` בטווח של ${range} זה נראה מכובד, בלי להגזים.` : ''}`
+    : g.novice
+      ? `מתנה ${who || 'למי'} שפחות ${G('שותה', 'שותה', 'שותים')} יין: עדיף משהו עגול ונגיש, לא טאני ולא חמוץ מדי, שאפשר לפתוח כבר הערב.${range ? ` ${range} זה טווח מצוין.` : ''}`
+      : `מתנה${who ? ' ' + who : ''}: בקבוק טוב${range ? ` בטווח ${range}` : ''} תמיד עובד.`
+  const lineup = again ? '' : `${Object.keys(f0).length ? `לפי מה שביקשת, ${desc}. ` : ''}${anyType && bubbles ? 'שני אדומים, ואחד חגיגי עם בועות:' : 'מהמדפים:'}\n`
+  const inlaws = !again && g.who && ILAWS.test(g.who) && !f.kosher ? '\n\nכדאי לברר בעדינות אם שומרים כשרות. אם לא בטוחים, יין כשר הוא בחירה שמתאימה לכולם.' : ''
+  const tip = again ? (anyType && bubbles ? '\n\nאחד מהם מבעבע, למקרה שרוצים משהו חגיגי.' : '')
+    : g.expert
+    ? `\n\nטיפ: למי שמבין, הסיפור שווה חצי מתנה. פתק קצר כמו ״בציר טוב, כדאי לפתוח בעוד שנתיים״ עושה את כל ההבדל. ואם תספרו לי מה ${G('הוא שותה', 'היא שותה', 'הם שותים')} בדרך כלל, אכוון בדיוק.`
+    : g.novice ? '\n\nטיפ: לא לקנות יין ליישון. בקבוק שמוכן עכשיו, עם תווית יפה, ייפתח באותו ערב וייזכר.'
+    : `\n\nאם תספרו לי קצת (${G('מבין', 'מבינה', 'מבינים')} ביין? ${G('שומר', 'שומרת', 'שומרים')} כשרות? ${G('אוהב', 'אוהבת', 'אוהבים')} אדום או לבן?), אכוון בדיוק.`
+  const dropNote = main.dropped.length ? `\n\nלא מצאתי בדיוק את מה שביקשת, אז ויתרתי על ${list(main.dropped)}.` : ''
+  const pr = G('הוא', 'היא', 'הם')
+  const follow = [!f.kosher ? `${pr} ${G('שומר', 'שומרת', 'שומרים')} כשרות` : 'ומשהו לא כשר?', g.expert ? `${pr} ${G('אוהב', 'אוהבת', 'אוהבים')} יין צרפתי` : g.novice ? 'משהו מבעבע במקום' : `${pr} ${G('מבין', 'מבינה', 'מבינים')} ביין`, !f0.max ? 'עד ₪200' : 'משהו מיוחד יותר']
+  return out(`${intro}\n\n${lineup}${buyLine(buy)}${dropNote}${inlaws}${tip}`, ctx, [], follow, buy)
+}
+
 /** What to buy, from the stores' shelves: everything asked for, or the nearest thing and what had to give. */
 function buyAnswer(inp: Input, f: Filters, d: Dish | null, occ: string | null, opts: { gift?: boolean; intro?: string; prev?: Ctx; skip?: string[] } = {}): Answer {
   const { buy, dropped } = relaxed(inp, f, d, occ, opts.skip)
@@ -398,21 +508,29 @@ function buyAnswer(inp: Input, f: Filters, d: Dish | null, occ: string | null, o
   const what = describe(f, d)
   if (!buy.length) return out(`לא מצאתי ${what}, גם אחרי שהרחבתי את החיפוש. אפשר לנסות בלי אחד התנאים.`, ctx, [], ['מה לקנות עד 150 ₪?'])
   const ack = opts.prev && /^(התכוונתי|לא, |לא |רגע)/.test(norm(inp.q)) ? 'הבנתי. ' : ''
+  const bare = !Object.keys(f).length && !d && !occ
   const head = ack + (opts.intro ?? (dropped.length
     ? `אין במדפים ${what}. הכי קרוב, בלי ${list(dropped)}:`
+    : bare ? 'בלי עוד פרטים, הנה שלושה בקבוקים טובים שקל לאהוב, מהמדפים. ספרו לי למה הוא מיועד (ארוחה, מתנה, ערב עם חברים) ואכוון בדיוק:'
+    : f.type === 'sparkling' ? `${what}? ${pick(['הנה מה שהייתי לוקח מהמדפים', 'מהמדפים, הייתי הולך על אלה', 'יש כמה טובים במדפים'])}:`
     : `${opts.gift ? 'למתנה' : pick(['לקנייה', 'מהמדפים', 'הייתי קונה'])}: ${what}.`))
   const tip = !d ? '' : !f.type || f.type === d.types[0] ? `\n\n${d.tip}.`
     : d.types.includes(f.type) ? `\n\n${TYPE_NOUN[f.type]} ${f.type === 'sparkling' ? 'יבש' : 'יבש ורענן'} מסתדר יפה עם ${d.label}${f.sweet && d.p !== 'dessert' && !(d.spice ?? 0) ? ', ועדיף בלי מתיקות' : ''}.` : ''
   // the journal note once per conversation, and only where oak and tannin mean something
   const why = opts.prev?.intent === 'buy' || (f.type && !['red', 'white'].includes(f.type)) ? '' : journalNote(inp)
-  const follow = [
+  const follow = bare ? ['למתנה', 'לארוחה עם בשר', 'משהו עד 100 ₪'] : f.type === 'sparkling' ? [
+    !f.max ? 'ומשהו עד 150 ₪?' : 'ומשהו מיוחד יותר?',
+    f.sparkle === 'champagne' ? 'ומה עם קאווה?' : 'ושמפניה אמיתית?',
+    !f.kosher ? 'ורק כשר?' : 'מה ההבדל בין ברוט לאקסטרה דריי?',
+  ] : [
     !f.max ? 'ומשהו עד 100 ₪?' : 'ומשהו מיוחד יותר?',
     !f.kosher ? 'ורק כשר?' : !f.type || f.type === 'red' ? 'ומשהו לבן?' : 'ומשהו אדום?',
     !d ? 'ואם זה לדג?' : 'מה יש לי במקרר שמתאים?',
   ]
   const note = f.kosher === 'pesach' && !dropped.includes('הכשרות') ? '\n\nרוב היינות הכשרים בישראל כשרים גם לפסח, אבל כדאי לוודא שכתוב ״כשר לפסח״ על התווית.'
     : typeof f.size === 'number' && f.size > 750 && !dropped.includes('גודל הבקבוק') ? `\n\n${f.size === 1500 ? 'מגנום' : 'דאבל מגנום'} = ${f.size / 750} בקבוקים, כ־${glasses(f.size)} כוסות. היין מתיישן בו לאט יותר, וזה מושלם לשולחן גדול.`
-    : f.size === 'small' && !dropped.includes('גודל הבקבוק') ? '\n\nבקבוק קטן מתיישן מהר יותר, אז עדיף לשתות אותו בשנה-שנתיים הקרובות.' : ''
+    : f.size === 'small' && !dropped.includes('גודל הבקבוק') ? '\n\nבקבוק קטן מתיישן מהר יותר, אז עדיף לשתות אותו בשנה-שנתיים הקרובות.'
+    : f.type === 'sparkling' && !d ? '\n\n' + SPARKLE_NOTE[dropped.length ? 'any' : f.sparkle ?? 'any'] : ''
   return out(`${head}\n${buyLine(buy)}${tip}${note}${why ? '\n\n' + why : ''}`, ctx, [], follow, buy)
 }
 
@@ -800,7 +918,7 @@ const HELP = `אני יודע לענות על דברים כאלה:
 /* ── the conversation ─────────────────────────────────────────────── */
 
 export function ask(inp: Input): Answer {
-  const t = norm(inp.q)
+  const t = spell(norm(inp.q))
   const prev = inp.ctx
   const words = t.split(' ').filter(Boolean)
   const all = unique(inp.cellar)
@@ -928,15 +1046,17 @@ export function ask(inp: Input): Answer {
   // a follow-up to the last recommendation: "and if it's fish?", "something from the Golan", "I meant a rosé"
   const asksInfo = info && (!!tp || !!rg && !reco || gr.length > 0 && !reco)
   const explicit = asksInfo || anyOf(t, W.soon) || anyOf(t, W.peak) || anyOf(t, W.count) || anyOf(t, W.value) || anyOf(t, W.palate) || anyOf(t, W.missing) || named.length > 0
-  const lead = /^(ו|אז |אם |אולי |דווקא |התכוונתי|רגע|לא |עדיף |יותר |פחות |בלי |רק |גם |עם )/.test(t)
+  const lead = /^(ו|אז |אם |אולי |דווקא |התכוונתי|רגע|לא |עדיף |יותר |פחות |בלי |רק |גם |עם |הוא |היא |הם |הן )/.test(t)
+  const gx = giftOf(t, shopping)
   // a whole new description ("קברנה קליל בלי עץ") starts over
   const fresh = !lead && Object.keys(f).length + (gr.length ? 1 : 0) >= 2 && (f.type !== prev.filters.type || (gr[0] && gr[0].id !== prev.filters.grape))
-  const follows = !!prev.intent && ['pair', 'pick', 'occasion', 'buy'].includes(prev.intent) && !explicit &&
+  const newPerson = !!gx?.who && gx.who !== prev.gift?.who
+  const follows = !!prev.intent && ['pair', 'pick', 'occasion', 'buy'].includes(prev.intent) && !explicit && !newPerson &&
     (lead || (words.length <= 5 && !fresh))
   const buyWords = anyOf(t, W.buy) || (anyOf(t, W.gift) && !reco)
   if (follows) {
     const nf: Filters = { ...prev.filters, ...f }
-    if (f.type) { delete nf.grape; if (!f.sweet && f.type !== prev.filters.type) delete nf.sweet }
+    if (f.type) { delete nf.grape; if (!f.sweet && f.type !== prev.filters.type) delete nf.sweet; if (!f.sparkle) delete nf.sparkle }
     if (gr[0]) { nf.grape = gr[0].id; if (nf.type && !f.type && (gr[0].color === 'red') !== (nf.type === 'red' || nf.type === 'rose')) delete nf.type }
     if (f.sweet) delete nf.dry
     if (f.dry) delete nf.sweet
@@ -953,16 +1073,16 @@ export function ask(inp: Input): Answer {
     if (prev.guests && intent === 'buy' && !anyOf(t, ['רגילים', 'רגיל', '750'])) return partyAnswer(inp, prev.guests, nf, dish, prev, false)
     if (anyOf(t, ['רגילים', 'רגיל', '750'])) delete nf.size
     const intro = prev.guests ? `ל־${prev.guests} אורחים, כ־${Math.ceil(prev.guests / 2)} בקבוקים רגילים${Object.keys(nf).length ? ` של ${describe(nf, dish)}` : ''}. למשל:` : undefined
+    if (intent === 'buy' && (gx || prev.gift)) return giftAnswer(inp, nf, { ...prev.gift, ...gx }, dish, prev)
     if (intent === 'buy') return buyAnswer(inp, nf, dish, occ, { prev, intro })
     return recommend(inp, t, nf, dish, occ, dish ? 'pair' : intent, more ? prev.shown : [])
   }
 
   // buying
-  if (buyWords) {
-    const occ = anyOf(t, W.gift) ? 'impress' : oc?.id ?? null
-    const gift = anyOf(t, W.gift)
-    const range = gift && !f.max && !f.cheap ? { min: f.min ?? 120, max: f.special || anyOf(t, ['מבין ביין', 'מבינים ביין', 'אספן']) ? 450 : 300 } : {}
-    return buyAnswer(inp, { ...f, ...range, ...(gr[0] ? { grape: gr[0].id } : {}) }, d, occ, { gift })
+  if (buyWords || (gx?.who && anyOf(t, ['להביא', 'מביא', 'מביאה', 'מביאים']))) {
+    const ff = { ...f, ...(gr[0] ? { grape: gr[0].id } : {}) }
+    if (gx) return giftAnswer(inp, f.special && !f.max ? { ...ff, min: 300 } : ff, f.special ? { ...gx, expert: !gx.novice } : gx, d)
+    return buyAnswer(inp, ff, d, oc?.id ?? null)
   }
 
   // a word of the trade, asked about ("how do I store wine?", "what are tannins?")

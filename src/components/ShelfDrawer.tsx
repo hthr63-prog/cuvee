@@ -48,7 +48,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
   onClose: () => void; onNav: (i: number) => void
 }) {
   const { s, wine, temps } = useCellar()
-  const { select, setPicker } = useUi()
+  const { select, openScanner } = useUi()
   const sh = model.shelves[index]
   const zone = model.zones[sh.zone]
   const temp = temps[sh.zone] ?? zone.temp
@@ -143,7 +143,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
                           <BottleImage wine={w} className="relative h-[96%] max-w-full" />
                         </motion.button>
                       ) : (
-                        <button type="button" onClick={() => setPicker({ shelf: index, idx: j })} aria-label={`מקום פנוי ${j + 1}, הוספת בקבוק`}
+                        <button type="button" onClick={() => openScanner({ shelf: index, idx: j }, 'manual')} aria-label={`מקום פנוי ${j + 1}, הוספת בקבוק`}
                           className="mb-[2%] flex h-[62%] w-[56%] max-w-16 items-center justify-center rounded-t-full rounded-b-md border border-dashed border-white/15 text-white/30 transition hover:border-gold/60 hover:bg-gold/10 hover:text-gold-2">
                           <span className="text-xl leading-none">+</span>
                         </button>

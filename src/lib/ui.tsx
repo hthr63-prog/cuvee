@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import type { Slot } from './types'
+import type { Slot, Wine } from './types'
 
 export interface Burst { id: number; x: number; y: number }
 
@@ -25,6 +25,9 @@ interface Ui {
   setSettings: (b: boolean | 'add') => void
   rating: string | null
   setRating: (uid: string | null) => void
+  /** a wine to read about that isn't in the cellar (from the list, or Alex) */
+  peek: Wine | null
+  setPeek: (w: Wine | null) => void
 }
 
 const C = createContext<Ui | null>(null)
@@ -39,6 +42,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [shelf, setShelf] = useState<number | null>(null)
   const [settings, setSettings] = useState<boolean | 'add'>(false)
   const [rating, setRating] = useState<string | null>(null)
+  const [peek, setPeek] = useState<Wine | null>(null)
 
   const burst = useCallback((x: number, y: number) => {
     const id = Date.now() + Math.random()
@@ -68,8 +72,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
     openScanner: (slot = null, tab = 'scan') => setScanner({ open: true, slot, tab }),
     closeScanner: () => setScanner(s => ({ ...s, open: false })),
     picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say,
-    shelf, setShelf, settings, setSettings, rating, setRating,
-  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating])
+    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek,
+  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek])
 
   return <C.Provider value={v}>{children}</C.Provider>
 }

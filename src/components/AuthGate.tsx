@@ -6,6 +6,7 @@ import {
   normName, passwordProblem, resets, saveDeviceAccount, setSession, storageOk, type CloudRecord, type DeviceRecord, type Env, type Me,
 } from '../lib/auth'
 import { CellarProvider } from '../lib/store'
+import { LegalLinks } from './Legal'
 import { FIRE, fireChangePassword, fireIsAdmin, fireMessage, fireResume, fireSignIn, fireSignUp, signOut as fireSignOut, type FireSession, type NameDoc } from '../lib/fire'
 
 const fireMe = async (s: FireSession, doc: NameDoc | null): Promise<Me> =>
@@ -297,6 +298,7 @@ function Forms({ env, mode, rec, onIn, onCloudFail }: {
           : <p>המרתף נשמר בדפדפן הזה בלבד{store ? '' : ' (כרגע הדפדפן חוסם שמירה)'}. כדי שיעבור בין מכשירים, בקשו מהמנהל להזמין אתכם לאפליקציה.</p>}
         <p>{mode === 'fire' ? 'הסיסמה נשמרת מוצפנת אצל Firebase (של Google) ואף אחד לא יכול לקרוא אותה' : `הסיסמה נשמרת מוצפנת (hash עם PBKDF2, ${ITER.toLocaleString('he-IL')} סבבים) ואף אחד לא יכול לקרוא אותה`}. בכל זאת, בחרו סיסמה שאינכם משתמשים בה במקומות אחרים.</p>
       </div>
+      <LegalLinks className="mt-6" />
     </div>
   )
 }

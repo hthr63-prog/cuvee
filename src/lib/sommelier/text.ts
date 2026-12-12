@@ -9,6 +9,19 @@ export function norm(s: string): string {
     .replace(/\s+/g, ' ').trim()
 }
 
+/** One spelling for the words people write many ways: שמפנייה, שמפיין, קאוה. */
+const SPELL: [RegExp, string][] = [
+  [/(^| )([והבלמשכ]{0,3})(?:שמפנייה|שמפניות|שמפנית|שמפאניה|שמפניי|שמפיין|שאמפניה|שאמפנייה|שמפניא)(?= |$)/g, '$1$2שמפניה'],
+  [/(^| )([והבלמשכ]{0,3})קאוה(?= |$)/g, '$1$2קאווה'],
+  [/(^| )([והבלמשכ]{0,3})(?:פרוסקקו|פרוסיקו|פרוסקה)(?= |$)/g, '$1$2פרוסקו'],
+  [/(^| )([והבלמשכ]{0,3})(?:ספרקלינג|מבעבעת|מבעבעות|תוסס|תוססים)(?= |$)/g, '$1$2מבעבע'],
+  [/(^| )([והבלמשכ]{0,3})(?:קרמנט|קרמאן)(?= |$)/g, '$1$2קרמן'],
+]
+export function spell(t: string): string {
+  for (const [re, to] of SPELL) t = t.replace(re, to)
+  return t
+}
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const cache = new Map<string, RegExp>()
 /**

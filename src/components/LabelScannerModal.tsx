@@ -78,8 +78,9 @@ function Viewfinder({ wine, side, scanning, img, onFile }: { wine: Wine; side: '
 }
 
 export function LabelScannerModal() {
-  const { scanner, closeScanner, burstAtBottle, flash, say, setShelf } = useUi()
-  const { s, dispatch, temps } = useCellar()
+  const { scanner, closeScanner, burstAtBottle, flash, say, setShelf, setPeek } = useUi()
+  const { s, dispatch, temps, wine: wineOf } = useCellar()
+  const waiting = scanner.slot ? s.bottles.filter(b => !b.slot) : []
   const model = coolerById(s.modelId)
   const [tab, setTab] = useState<'scan' | 'manual'>('scan')
   const [turn, setTurn] = useState(0)
@@ -190,7 +191,17 @@ export function LabelScannerModal() {
   return (
     <Sheet open={scanner.open} onClose={closeScanner} label="סריקת תווית בקבוק" wide>
       <div className="p-5 sm:p-7">
-        <h2 className="font-display text-3xl">{tab === 'scan' ? 'סריקת תווית בקבוק' : 'יין בוטיק / הזנה ידנית'}</h2>
+        <h2 className="font-display text-3xl">{tab === 'scan' ? 'סריקת תווית בקבוק' : 'הוספת בקבוק'}</h2>
+        {scanner.slot && <p className="num mt-1 text-sm text-mist">מדף {scanner.slot.shelf + 1} · תא {scanner.slot.idx + 1}</p>}
+        {waiting.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-mist">ממתינים במגש:</span>
+            {waiting.slice(0, 4).map(b => { const w = wineOf(b.wineId); return w && (
+              <button key={b.uid} type="button" onClick={() => { dispatch({ t: 'move', uid: b.uid, to: scanner.slot! }); closeScanner(); setShelf(scanner.slot!.shelf); setTimeout(() => { flash(b.uid); burstAtBottle(b.uid) }, 420); say(`${w.name} הונח כאן`) }}
+                className="min-h-9 rounded-full border border-gold/30 px-3 text-alabaster hover:border-gold/60">{w.name} · להניח כאן</button>
+            ) })}
+          </div>
+        )}
         <div className="mt-4 inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1">
           {(['scan', 'manual'] as const).map(t => (
             <button key={t} type="button" onClick={() => setTab(t)} className="relative min-h-10 rounded-full px-4 text-sm">
@@ -274,6 +285,7 @@ export function LabelScannerModal() {
                   <div className="font-display text-xl leading-tight">{manual?.name ?? 'בחרו יין'}</div>
                   {manual && <div className="text-sm text-mist">{[manual.winery, manual.varietal, manual.vintage].filter(Boolean).join(' · ')}</div>}
                   {manual && <div className="num mt-1 text-xs text-mist">שיא משוער <bdi dir="ltr">{manual.peakFrom}–{manual.peakTo}</bdi></div>}
+                  {manual && <button type="button" onClick={() => setPeek(manual)} className="mt-2 min-h-9 rounded-full border border-gold/40 px-3 text-sm text-gold-2 hover:border-gold">לכל הפרטים על היין</button>}
                 </div>
               </div>
               {manual && Recommendation}

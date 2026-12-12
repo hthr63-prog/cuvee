@@ -5,6 +5,7 @@ import { coolerById } from '../data/modelsData'
 import { MEALS, STATUS, TYPE_LABEL, YEAR, bestZone, freeSlot, ils, key, occupancy, status } from '../lib/logic'
 import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
 import { useCellar } from '../lib/store'
+import { ALCOHOL_WARNING } from './Legal'
 import { useUi } from '../lib/ui'
 import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
@@ -56,7 +57,8 @@ function Scale({ label, value, color }: { label: string; value: number; color: s
   )
 }
 
-function Story({ b, w }: { b: Bottle; w: Wine }) {
+/** A bottle of the cellar (b), or any wine to read about before buying (no b). */
+function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) {
   const { select, setRating, say, flash, burstAtBottle } = useUi()
   const { s, dispatch, temps } = useCellar()
   const model = coolerById(s.modelId)
@@ -72,9 +74,9 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
   // reveal from where the bottle sits in the cooler
   const [origin, setOrigin] = useState('50% 50%')
   useLayoutEffect(() => {
-    const el = document.querySelector(`[data-bottle="${b.uid}"]`) ?? document.querySelector('[data-story-origin]')
+    const el = (b && document.querySelector(`[data-bottle="${b.uid}"]`)) ?? document.querySelector('[data-story-origin]')
     if (el) { const r = el.getBoundingClientRect(); setOrigin(`${r.left + r.width / 2}px ${r.top + r.height / 2}px`) }
-  }, [b.uid])
+  }, [b])
 
   const { scrollYProgress } = useScroll({ container: scroller })
   const p = useSpring(scrollYProgress, { stiffness: 110, damping: 26, restDelta: 0.0005 })
@@ -110,11 +112,12 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
 
   const st = STATUS[status(w)]
   const zi = bestZone(model, w, temps)
-  const here = b.slot ? model.shelves[b.slot.shelf]?.zone ?? null : null
+  const here = b?.slot ? model.shelves[b.slot.shelf]?.zone ?? null : null
   const mine = s.journal.filter(t => t.wineId === w.id)
   const aromas = w.notes.split(/[,.]/).map(t => t.trim()).filter(t => t && t.length < 28).slice(0, 4)
 
   const relocate = () => {
+    if (!b) return
     const taken = new Set(occupancy(s.bottles).keys())
     if (b.slot) taken.delete(key(b.slot))
     const to = freeSlot(model, taken, zi)
@@ -132,7 +135,7 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
 
   return (
     <motion.div
-      className="fixed inset-0 z-[66]"
+      className={`fixed inset-0 ${b ? 'z-[66]' : 'z-[80]'}`}
       initial={{ clipPath: `circle(0% at ${origin})` }}
       animate={{ clipPath: `circle(150% at ${origin})` }}
       exit={{ clipPath: `circle(0% at ${origin})`, transition: { duration: 0.55, ease: [0.6, 0, 0.4, 1] } }}
@@ -144,7 +147,7 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
       <div className="absolute inset-x-0 top-0 z-30 grid h-16 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 backdrop-blur-md sm:px-8" style={{ background: 'rgb(239 231 218 / .96)' }}>
         <div className="min-w-0 truncate text-sm"><span className="font-semibold tracking-wide" style={{ color: accent }}>{w.winery}</span><span className="hidden opacity-60 sm:inline"> · {w.region}</span></div>
         <div className="font-display text-xl" dir="ltr" style={{ color: accent }}>Cuvée</div>
-        <button type="button" onClick={() => select(null)} aria-label="סגירה" className="flex h-11 w-11 items-center justify-center justify-self-end rounded-full border border-[#241713]/15 bg-white/40 text-lg transition-colors hover:bg-white/70">✕</button>
+        <button type="button" onClick={onClose} aria-label="סגירה" className="flex h-11 w-11 items-center justify-center justify-self-end rounded-full border border-[#241713]/15 bg-white/40 text-lg transition-colors hover:bg-white/70">✕</button>
         <motion.div className="absolute inset-x-0 bottom-0 h-[2px] origin-left rtl:origin-right" style={{ scaleX: bar, background: accent }} />
       </div>
 
@@ -192,7 +195,7 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
               <dl className="mt-6 grid max-w-[34ch] grid-cols-2 gap-x-6 gap-y-3 text-[15px]">
                 <div><dt className="opacity-60">זן</dt><dd>{w.varietal}</dd></div>
                 <div><dt className="opacity-60">אזור</dt><dd>{w.region}, {w.country}</dd></div>
-                <div>
+                {b && <><div>
                   <dt><label htmlFor="ws-kosher" className="opacity-60">כשרות</label></dt>
                   <dd><select id="ws-kosher" value={kashrutOf(w) ?? ''} onChange={e => { const v = e.target.value as Kashrut | ''; dispatch({ t: 'meta', id: w.id, meta: { kashrut: v || undefined } }); say(v ? `${w.name}: ${KASHRUT_LABEL[v]}` : 'הכשרות לא מוגדרת') }}
                     className="pointer-events-auto mt-0.5 min-h-10 w-full rounded-lg border bg-white/50 px-2 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .25)' }}>
@@ -206,7 +209,9 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
                     className="pointer-events-auto mt-0.5 min-h-10 w-full rounded-lg border bg-white/50 px-2 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .25)' }}>
                     {SIZES.map(z => <option key={z} value={z}>{SIZE_LABEL[z]}</option>)}
                   </select></dd>
-                </div>
+                </div></>}
+                {!b && isKosher(w) && <div><dt className="opacity-60">כשרות</dt><dd>{KASHRUT_LABEL[kashrutOf(w)!]}</dd></div>}
+                {!b && sizeOf(w) !== 750 && <div><dt className="opacity-60">גודל בקבוק</dt><dd>{SIZE_LABEL[sizeOf(w)]}</dd></div>}
               </dl>
             </motion.div>
             <div className="hidden lg:block" />
@@ -258,7 +263,8 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
             </div>
           </section>
 
-          {/* 4 · in your cellar */}
+          {/* 4 · in your cellar, or not yet */}
+          {b ? (
           <section style={{ paddingLeft: park || undefined }} className="relative min-h-svh px-5 py-24 lg:px-[5vw]">
             <div className="grid gap-10 lg:grid-cols-2">
               <div className="hidden lg:block" />
@@ -313,6 +319,29 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
               </motion.div>
             </div>
           </section>
+          ) : (
+          <section style={{ paddingLeft: park || undefined }} className="relative min-h-[80svh] px-5 py-24 lg:px-[5vw]">
+            <div className="grid gap-10 lg:grid-cols-2">
+              <div className="hidden lg:block" />
+              <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ type: 'spring', stiffness: 70, damping: 18 }} className="relative z-20">
+                <h2 className="font-display text-[clamp(34px,4vw,56px)] font-bold leading-[1.05]">עוד לא במרתף שלך</h2>
+                <p className="mt-3 text-lg">{w.market && !w.market.estimate ? <>על המדף ב{w.market.url ? <a href={w.market.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{w.market.store}</a> : w.market.store}, <span className="num">{ils(w.market.price)}</span>.</> : w.price ? <>בערך <span className="num">{ils(w.price)}</span>.</> : null}</p>
+                <div className="mt-8">
+                  <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-semibold" style={{ color: accent }}>חלון שתייה משוער, לבציר {w.vintage}</span>
+                    <span className="text-sm font-semibold" style={{ color: st.color === '#d4af37' ? '#8a6a12' : st.color }}>{st.label}</span>
+                  </div>
+                  <TimelineLight w={w} accent={accent} />
+                </div>
+                <div className="mt-9 flex flex-wrap gap-2">
+                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={onClose} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>חזרה</motion.button>
+                  {w.market?.url && <a href={w.market.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>לחנות ↗</a>}
+                </div>
+                <p className="mt-4 text-xs opacity-60">המחיר מאתר החנות, לתאריך שנבדק, ואינו הצעה למכירה · {ALCOHOL_WARNING}</p>
+              </motion.div>
+            </div>
+          </section>
+          )}
         </div>
       </div>
     </motion.div>
@@ -343,7 +372,7 @@ function TimelineLight({ w, accent }: { w: Wine; accent: string }) {
 
 /** Opens the bottle's story; also hosts the rating sheet. */
 export function WineStory() {
-  const { selected, select, rating, setRating, say } = useUi()
+  const { selected, select, rating, setRating, say, peek, setPeek } = useUi()
   const { s, wine, dispatch } = useCellar()
   const b = s.bottles.find(x => x.uid === selected)
   const w = b && wine(b.wineId)
@@ -351,17 +380,19 @@ export function WineStory() {
   const rw = rb && wine(rb.wineId)
 
   useEffect(() => {
-    if (!selected) return
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && !rating && select(null)
-    window.addEventListener('keydown', k)
+    if (!selected && !peek) return
+    // first in line (capture), so a sheet under the page stays open
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !rating) { e.preventDefault(); if (peek) setPeek(null); else select(null) } }
+    window.addEventListener('keydown', k, true)
     const o = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = o }
-  }, [selected, select, rating])
+    return () => { window.removeEventListener('keydown', k, true); document.body.style.overflow = o }
+  }, [selected, select, rating, peek, setPeek])
 
   return (
     <>
-      <AnimatePresence>{b && w && <Story key={b.uid} b={b} w={w} />}</AnimatePresence>
+      <AnimatePresence>{b && w && <Story key={b.uid} b={b} w={w} onClose={() => select(null)} />}</AnimatePresence>
+      <AnimatePresence>{peek && <Story key={'peek-' + peek.id} w={peek} onClose={() => setPeek(null)} />}</AnimatePresence>
       <Sheet open={!!rw} onClose={() => setRating(null)} label="כרטיס טעימה" wide>
         {rb && rw && (
           <div className="p-5 sm:p-7">

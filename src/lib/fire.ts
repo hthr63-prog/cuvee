@@ -201,5 +201,17 @@ export async function getPhotos() {
   const j = await fs(`cuvee_cellars/${S.key}/photos?pageSize=300`)
   return ((j?.documents ?? []) as { name: string; fields: Record<string, FsVal> }[]).map(d => ({ id: d.name.split('/').pop()!, ...(dec(d) as { photo?: string; cutout?: string }) }))
 }
+/**
+ * The person's right to be forgotten: the cellar and its photos are emptied and
+ * the sign-in is deleted. The username stays reserved, pointing at nobody.
+ */
+export async function fireDeleteMe() {
+  if (!S) throw new FireError('EXPIRED')
+  const photos = await getPhotos().catch(() => [])
+  await Promise.all(photos.map(p => putPhoto(p.id, {}).catch(() => null)))
+  await fs(`cuvee_cellars/${S.key}`, { method: 'PATCH', body: JSON.stringify(enc({ data: '{}', t: Date.now() })) })
+  await auth('delete', { idToken: await token() })
+  signOut()
+}
 export const putPhoto = (id: string, p: { photo?: string; cutout?: string }) =>
   fs(`cuvee_cellars/${S!.key}/photos/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(enc({ photo: p.photo ?? null, cutout: p.cutout ?? null })) })

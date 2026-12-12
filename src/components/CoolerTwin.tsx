@@ -24,11 +24,11 @@ const alpha = (rgb: string, a: number) => rgb.replace(')', ` / ${a})`)
  * smoked glass with reflections, LED-lit zones, wood/steel shelves and the
  * actual bottles with their labels.
  */
-export function CoolerTwin({ model, progress, compact, door, maxH: maxHIn, footer = true, doorOpen = true, onDoor, onShelf, flat = false }: {
+export function CoolerTwin({ model, progress, compact, door, maxH: maxHIn, footer = true, doorOpen = true, onDoor, onDoorClose, onShelf, flat = false }: {
   model: CoolerModel; progress: MotionValue<number>; compact: boolean
   /** 0 = door shut, 1 = wide open */ door?: MotionValue<number>
   maxH?: string; footer?: boolean
-  /** while shut, the door itself is the button that opens it */ doorOpen?: boolean; onDoor?: () => void
+  /** while shut, the door itself is the button that opens it; open, a tap on it shuts it */ doorOpen?: boolean; onDoor?: () => void; onDoorClose?: () => void
   /** pull a shelf out of the cabinet */ onShelf?: (i: number | null) => void
   /** face the fridge straight on (when zoomed into a shelf) */ flat?: boolean
 }) {
@@ -132,10 +132,12 @@ export function CoolerTwin({ model, progress, compact, door, maxH: maxHIn, foote
             <motion.div aria-hidden className="pointer-events-none absolute inset-0 rounded-[6px] bg-black" style={{ opacity: dark }} />
 
             {/* the glass door: hinged on the right, swings open toward you as you scroll */}
-            <div aria-hidden={doorOpen} className={`absolute z-30 [perspective:1600px] ${doorOpen ? 'pointer-events-none' : 'cursor-pointer'}`} style={{ top: '-1.4%', bottom: '-1.6%', left: '-3.2%', right: '-3.2%' }}
+            <div aria-hidden={doorOpen && !onDoorClose} className={`absolute z-30 [perspective:1600px] ${doorOpen ? 'pointer-events-none' : 'cursor-pointer'}`} style={{ top: '-1.4%', bottom: '-1.6%', left: '-3.2%', right: '-3.2%' }}
               onClick={doorOpen ? undefined : onDoor} role={doorOpen ? undefined : 'button'} tabIndex={doorOpen ? -1 : 0} aria-label={doorOpen ? undefined : 'פתיחת דלת המקרר'}
               onKeyDown={e => { if (!doorOpen && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onDoor?.() } }}>
-              <motion.div className="absolute inset-0 rounded-[8px]" style={{ rotateY: doorAngle, transformOrigin: '100% 50%' }}>
+              <motion.div className={`absolute inset-0 rounded-[8px] ${doorOpen && onDoorClose ? 'pointer-events-auto cursor-pointer' : ''}`} style={{ rotateY: doorAngle, transformOrigin: '100% 50%' }}
+                onClick={doorOpen && onDoorClose ? e => { e.stopPropagation(); onDoorClose() } : undefined}
+                role={doorOpen && onDoorClose ? 'button' : undefined} aria-label={doorOpen && onDoorClose ? 'סגירת דלת המקרר' : undefined}>
                 {/* frame */}
                 <div className="absolute inset-0 rounded-[8px] border-[5px] border-[#0c0c0d] shadow-[inset_0_0_0_1px_rgb(255_255_255/.12),0_0_0_1px_rgb(255_255_255/.06),12px_0_30px_rgb(0_0_0/.6)]" style={steel ? { borderColor: '#8f8c88' } : undefined} />
                 {/* smoked glass with reflections */}

@@ -12,7 +12,7 @@ export function ShelfRow({ shelf, index, zone, occ, progress, depth, first, onPu
   onPull?: (i: number | null) => void
 }) {
   const { wine } = useCellar()
-  const { selected, setPicker, shelf: picked } = useUi()
+  const { selected, openScanner, shelf: picked } = useUi()
   const y = useTransform(progress, [0, 1], [depth * 3, -depth * 3])
   const tx = textures()
   const mat = shelf.material === 'steel' ? tx.steel : shelf.material === 'beech' ? tx.beech : tx.oak
@@ -39,7 +39,7 @@ export function ShelfRow({ shelf, index, zone, occ, progress, depth, first, onPu
               ) : (
                 <button
                   type="button"
-                  onClick={() => setPicker({ shelf: index, idx: j })}
+                  onClick={() => openScanner({ shelf: index, idx: j }, 'manual')}
                   aria-label={`מקום פנוי, מדף ${index + 1}, תא ${j + 1}`}
                   className="mb-[2px] flex h-[55%] w-[70%] max-w-8 items-center justify-center rounded-full text-transparent transition-all duration-300 hover:bg-gold/10 hover:text-gold-2 hover:shadow-[inset_0_0_0_1px_rgb(229_193_88/.5)] focus-visible:text-gold-2"
                 >

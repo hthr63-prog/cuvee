@@ -11,7 +11,6 @@ import { CoolerTwin, tempColor } from './components/CoolerTwin'
 import { LabelScannerModal } from './components/LabelScannerModal'
 import { WineStory } from './components/WineStory'
 import { CoolerSettingsSheet } from './components/CoolerSettingsSheet'
-import { PlaceBottleSheet } from './components/PlaceBottleSheet'
 import { SommelierPanel } from './components/SommelierPanel'
 import { TastingJournal } from './components/TastingJournal'
 import { MagneticButton } from './components/MagneticButton'
@@ -20,6 +19,7 @@ import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
 import { AuthGate, Mark } from './components/AuthGate'
+import { ConsentBanner, LegalLinks, LegalSheet } from './components/Legal'
 import { Onboarding } from './components/Onboarding'
 
 const SECTIONS = [
@@ -216,7 +216,7 @@ function CellarSection() {
         <div ref={area} data-pulled={pulled ?? undefined} className="relative min-h-0 flex-1 rounded-[28px] lg:h-full">
           <div className="relative flex h-full w-full items-center">
             <div className="w-full">
-              <CoolerTwin model={model} progress={progress} compact={compact} door={door} doorOpen={open} onDoor={() => setOpen(true)} onShelf={pull} footer={false}
+              <CoolerTwin model={model} progress={progress} compact={compact} door={door} doorOpen={open} onDoor={() => setOpen(true)} onDoorClose={closeDoor} onShelf={pull} footer={false}
                 maxH={compact ? 'calc(100svh - 4rem - 150px)' : 'min(calc(100svh - 7rem), 860px)'} />
             </div>
           </div>
@@ -282,7 +282,7 @@ function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
 
 function CellarDetails() {
   const { s, wine } = useCellar()
-  const { select, setPicker, openScanner } = useUi()
+  const { select, openScanner } = useUi()
   const model = coolerById(s.modelId)
   const wines = s.bottles.map(b => ({ b, w: wine(b.wineId)! })).filter(x => x.w)
   const byType = useMemo(() => {
@@ -353,7 +353,7 @@ function CellarDetails() {
           {wines.length > 0 && <div className="mt-5 flex flex-wrap gap-2">
             <MagneticButton variant="ghost" onClick={() => {
               const occ = new Set(s.bottles.filter(b => b.slot).map(b => `${b.slot!.shelf}:${b.slot!.idx}`))
-              for (let i = 0; i < model.shelves.length; i++) for (let j = 0; j < model.shelves[i].slots; j++) if (!occ.has(`${i}:${j}`)) { setPicker({ shelf: i, idx: j }); return }
+              for (let i = 0; i < model.shelves.length; i++) for (let j = 0; j < model.shelves[i].slots; j++) if (!occ.has(`${i}:${j}`)) { openScanner({ shelf: i, idx: j }, 'manual'); return }
             }}>הוספת בקבוק</MagneticButton>
           </div>}
         </Panel>
@@ -403,15 +403,20 @@ function Footer() {
     <footer className="border-t border-white/[0.06] px-4 pb-28 pt-8 text-center text-sm text-mist">
       <span className="font-display text-gold-2" dir="ltr">Cuvée</span> · נתוני הבקבוקים, חלונות השתייה ומפרטי המקררים הם הערכות · {account.status === 'local' ? 'הנתונים נשמרים בדפדפן הזה' : 'הנתונים נשמרים בחשבון שלך ומסונכרנים בין המכשירים'}
       <div className="mt-2 text-xs opacity-70" dir="ltr" data-no-tr>Cellar photos: Richard Alvin; Stephanie Chapman, Denbies (CC BY 2.0, via Open Images)</div>
+      <LegalLinks className="mt-4" />
     </footer>
   )
 }
 
 export default function App() {
   return (
-    <AuthGate>
-      <Cellar />
-    </AuthGate>
+    <>
+      <AuthGate>
+        <Cellar />
+      </AuthGate>
+      <LegalSheet />
+      <ConsentBanner />
+    </>
   )
 }
 
@@ -439,7 +444,6 @@ function Cellar() {
         <Footer />
         {s.fridges.length > 0 && <>
           <LabelScannerModal />
-          <PlaceBottleSheet />
           <WineStory />
           <CoolerSettingsSheet />
         </>}
