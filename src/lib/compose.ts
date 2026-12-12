@@ -1,6 +1,7 @@
 import type { Wine, WineType } from './types'
 import { WINERIES, windowFor, type CatalogWine, type Winery } from '../data/catalog'
 import type { Recognized } from './ai'
+import { profileFor, windowFrom } from './sommelier/profile'
 
 export const TYPE_DEFAULTS: Record<WineType, Partial<Wine>> = {
   red: { serveTemp: 16, decant: 30, body: 4, tannin: 4, acidity: 3, sweetness: 1, oak: 3, capsule: '#6b1426', glass: '#1d2a1e', shape: 'bordeaux', pairings: ['beef', 'lamb', 'cheese'], label: '#f1ebdf' },
@@ -25,10 +26,14 @@ export function composeWine(base: Base, vintage: number, extra: Partial<Wine> = 
   const d = TYPE_DEFAULTS[base.type]
   const seed = [...base.name].reduce((a, c) => a + c.charCodeAt(0), 0)
   const clean = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined && v !== '' && v !== null && !(Array.isArray(v) && !v.length)))
+  // Alex knows the grapes: structure, serving, food and ageing come from them when he recognises one
+  const p = profileFor(`${base.varietal} ${base.varietal ? '' : base.name + ' ' + base.nameEn}`, base.type)
+  const known = p ? { body: p.body, tannin: p.tannin, acidity: p.acidity, oak: p.oak, sweetness: p.sweetness, serveTemp: p.serveTemp, decant: p.decant, pairings: p.pairings, ...(p.notes ? { notes: p.notes } : {}), ...windowFrom(p, vintage, base.price) } : null
   return {
     ...d, ...base, ...windowFor(base.type, vintage, base.price),
     abv: base.type === 'dessert' ? 13 : base.type === 'sparkling' ? 12.5 : base.type === 'red' ? 14 : 13,
     notes: NOTES[base.type],
+    ...known,
     capsule: base.type === 'red' ? CAPSULES[seed % CAPSULES.length] : d.capsule!,
     ...clean,
     ...(notes ? { notes } : {}),

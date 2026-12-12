@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Pairing } from '../lib/types'
 import { MARKET } from '../data/winesData'
-import { MEALS, MOODS, PALATE_AXES, STATUS, TYPE_LABEL, ils, palate, pickTonight, suggestBuys, type Mood } from '../lib/logic'
+import { MEALS, MOODS, PALATE_AXES, STATUS, TYPE_LABEL, ils, palate, suggestBuys, type Mood } from '../lib/logic'
+import { tonight } from '../lib/sommelier/engine'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { BottleImage } from './BottleImage'
@@ -31,7 +32,7 @@ export function SommelierPanel() {
   const [mood, setMood] = useState<Mood | null>('quiet')
 
   const cellar = useMemo(() => s.bottles.map(b => wine(b.wineId)!).filter(Boolean), [s.bottles, wine])
-  const picks = useMemo(() => pickTonight(cellar, meal, mood), [cellar, meal, mood])
+  const picks = useMemo(() => tonight(cellar, meal, mood), [cellar, meal, mood])
   const prof = useMemo(() => palate(s.journal, wine), [s.journal, wine])
   const buys = useMemo(() => suggestBuys(MARKET, prof.ideal, new Set(cellar.map(w => w.id)), new Set(prof.avoid.map(a => a.wine.id))), [prof, cellar])
 
@@ -75,7 +76,7 @@ export function SommelierPanel() {
                   <div className="num text-sm text-mist">{w.winery} · הגשה ב־{w.serveTemp}°C{w.decant ? ` · דקנטר ${w.decant} דק׳` : ''}</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <span className="rounded-full px-2 py-0.5 text-xs" style={{ color: STATUS[st].color, background: STATUS[st].color + '1c' }}>{STATUS[st].label}</span>
-                    {why.filter(x => !x.includes('שיאו') && !x.includes('לחכות')).map(x => <span key={x} className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs">{x}</span>)}
+                    {why.map(x => <span key={x} className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs">{x}</span>)}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" onClick={() => open(w.id)} className="min-h-11 rounded-full border border-white/15 px-4 text-sm transition-colors hover:border-gold/60 sm:min-h-9">פרטים</button>

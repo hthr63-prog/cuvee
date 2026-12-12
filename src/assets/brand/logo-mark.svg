@@ -1,15 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <title>Cuvée</title>
-  <defs>
-    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="90" y1="60" x2="420" y2="460">
-      <stop offset="0" stop-color="#f8eab4"/>
-      <stop offset=".22" stop-color="#e5c158"/>
-      <stop offset=".5" stop-color="#a98122"/>
-      <stop offset=".74" stop-color="#d4af37"/>
-      <stop offset=".9" stop-color="#f0d888"/>
-      <stop offset="1" stop-color="#c9a136"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#g)" d="M408 114.86 A196 196 0 1 0 408 397.14 L408 339.05 Q404 375.51 393 385.51 A146 168 0 1 1 393 126.49 Q404 136.49 408 172.95 Z"/>
-  <path fill="url(#g)" fill-rule="evenodd" d="M271 110 H301 V120 H299 V200 C299 226 323 224 323 254 V379 Q323 388 314 388 H258 Q249 388 249 379 V254 C249 224 273 226 273 200 V120 H271 Z M258 300 Q286 286 314 300 V340 H258 Z M263 303 Q286 294 309 303 V335 H263 Z M273 160 H299 V165 H273 Z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><title>Cuvée</title><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="150" y1="80" x2="380" y2="440">
+  <stop offset="0" stop-color="#f8eab4"/><stop offset=".3" stop-color="#e2bf5c"/><stop offset=".55" stop-color="#a98122"/>
+  <stop offset=".78" stop-color="#d9b44a"/><stop offset="1" stop-color="#f3dc94"/></linearGradient>
+<linearGradient id="wine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3243f"/><stop offset=".55" stop-color="#7d1a31"/><stop offset="1" stop-color="#4a0e1d"/></linearGradient></defs><circle cx="256" cy="256" r="232" fill="none" stroke="url(#g)" stroke-width="6"/>
+  <circle cx="256" cy="256" r="214" fill="none" stroke="url(#g)" stroke-width="2" stroke-opacity=".7"/>
+  <g transform="translate(256 256) scale(.74) translate(-256 -256)"><clipPath id="bowl"><path d="M200 66 C172 120 160 214 200 262 C222 288 290 288 312 262 C352 214 340 120 312 66 Z"/></clipPath>
+  <g clip-path="url(#bowl)"><rect x="140" y="178" width="240" height="140" fill="url(#wine)"/>
+  <ellipse cx="256" cy="179" rx="90" ry="7" fill="#e0647c" opacity=".5"/></g>
+  <path d="M200 66 C172 120 160 214 200 262 C222 288 290 288 312 262 C352 214 340 120 312 66 Z" fill="none" stroke="url(#g)" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M222 96 C206 140 204 196 218 236" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="5" stroke-linecap="round"/>
+  <path d="M244 278 Q252 284 252 300 L252 420 Q252 430 240 433 L200 440 Q190 442 190 446 L322 446 Q322 442 312 440 L272 433 Q260 430 260 420 L260 300 Q260 284 268 278 Z" fill="url(#g)"/>
+  <ellipse cx="256" cy="446" rx="68" ry="6" fill="url(#g)"/></g></svg>

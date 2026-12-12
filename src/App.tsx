@@ -57,6 +57,9 @@ function Header() {
   const { scrollYProgress } = useScroll()
   const x = useSpring(scrollYProgress, { stiffness: 140, damping: 30, restDelta: 0.001 })
   const [active, setActive] = useState('cellar')
+  const { scrollY } = useScroll()
+  const bgA = useTransform(scrollY, [0, 160], [0.35, 0.82])
+  const headBg = useMotionTemplate`rgb(13 11 14 / ${bgA})`
   const { openScanner } = useUi()
   useEffect(() => {
     const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && setActive(e.target.id)), { rootMargin: '-45% 0px -50% 0px' })
@@ -64,7 +67,7 @@ function Header() {
     return () => io.disconnect()
   }, [])
   return (
-    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-obsidian/60 backdrop-blur-xl">
+    <motion.header style={{ backgroundColor: headBg }} className="sticky top-0 z-50 border-b border-white/[0.06] backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
         <a href="#top" className="flex shrink-0 items-center gap-2">
           <Mark className="h-8 w-8" />
@@ -89,13 +92,43 @@ function Header() {
         <AccountButton />
       </div>
       <motion.div className="absolute inset-x-0 bottom-0 h-px origin-left rtl:origin-right bg-gradient-to-r rtl:bg-gradient-to-l from-gold-2 via-gold to-cabernet-2" style={{ scaleX: x }} />
-    </header>
+    </motion.header>
   )
 }
 
 
-function Panel({ title, children, aside, delay = 0 }: { title: string; children: React.ReactNode; aside?: React.ReactNode; delay?: number }) {
+/**
+ * A glass in the corner that fills with wine as you go down the page, and
+ * empties as you come back up. Tap it to return to the top.
+ */
+function WineGauge() {
+  const { scrollYProgress, scrollY } = useScroll()
+  const fill = useSpring(scrollYProgress, { stiffness: 80, damping: 20, restDelta: 0.001 })
+  const level = useTransform(fill, [0, 1], [33, 9])
+  const show = useTransform(scrollY, (v: number): number => (v > window.innerHeight * 2.4 ? 1 : 0))
+  const o = useSpring(show, { stiffness: 200, damping: 30 })
+  const pe = useTransform(o, v => (v > 0.5 ? 'auto' : 'none'))
+  const tilt = useTransform(useSpring(useTransform(scrollY, v => v), { stiffness: 40, damping: 12 }), v => Math.sin(v / 140) * 4)
   return (
+    <motion.button type="button" aria-label="חזרה למעלה" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} style={{ opacity: o, pointerEvents: pe }}
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-gold/30 bg-obsidian/70 shadow-[0_10px_30px_-10px_rgb(0_0_0/.8)] backdrop-blur-xl">
+      <motion.svg viewBox="0 0 32 48" className="h-9 w-6" style={{ rotate: tilt }}>
+        <defs><clipPath id="gauge-bowl"><path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" /></clipPath></defs>
+        <g clipPath="url(#gauge-bowl)"><motion.rect x="0" width="32" height="40" fill="#9b1b30" style={{ y: level }} /></g>
+        <path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" fill="none" stroke="#e5c158" strokeWidth="1.6" />
+        <path d="M16 32 V43 M10 45 H22" stroke="#e5c158" strokeWidth="1.6" strokeLinecap="round" />
+      </motion.svg>
+    </motion.button>
+  )
+}
+
+function Panel({ title, children, aside, delay = 0 }: { title: string; children: React.ReactNode; aside?: React.ReactNode; delay?: number }) {
+  // a slow drift against the scroll gives the panels depth
+  const ref = useRef<HTMLDivElement>(null)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
+  const y = useSpring(useTransform(scrollYProgress, [0, 1], [28, -28]), { stiffness: 90, damping: 22 })
+  return (
+    <motion.div ref={ref} style={{ y }}>
     <motion.section
       initial={{ opacity: 0, y: 60, rotateX: 8 }} whileInView={{ opacity: 1, y: 0, rotateX: 0 }} viewport={{ once: true, margin: '-60px' }}
       transition={{ type: 'spring', stiffness: 90, damping: 18, delay }}
@@ -106,6 +139,7 @@ function Panel({ title, children, aside, delay = 0 }: { title: string; children:
       </div>
       {children}
     </motion.section>
+    </motion.div>
   )
 }
 
@@ -366,9 +400,9 @@ function Footer() {
   const { account, s } = useCellar()
   if (!s.fridges.length) return null
   return (
-    <footer className="border-t border-white/[0.06] px-4 py-8 text-center text-sm text-mist">
+    <footer className="border-t border-white/[0.06] px-4 pb-28 pt-8 text-center text-sm text-mist">
       <span className="font-display text-gold-2" dir="ltr">Cuvée</span> · נתוני הבקבוקים, חלונות השתייה ומפרטי המקררים הם הערכות · {account.status === 'local' ? 'הנתונים נשמרים בדפדפן הזה' : 'הנתונים נשמרים בחשבון שלך ומסונכרנים בין המכשירים'}
-      <div className="mt-2 text-xs opacity-70" dir="ltr" data-no-tr>Vineyard photo: Jon Rawlinson, Sonoma (CC BY 2.0, via Open Images)</div>
+      <div className="mt-2 text-xs opacity-70" dir="ltr" data-no-tr>Cellar photos: Richard Alvin; Stephanie Chapman, Denbies (CC BY 2.0, via Open Images)</div>
     </footer>
   )
 }
@@ -409,6 +443,7 @@ function Cellar() {
           <WineStory />
           <CoolerSettingsSheet />
         </>}
+        {s.fridges.length > 0 && <WineGauge />}
         <Bursts />
         <Toast />
       </UiProvider>
