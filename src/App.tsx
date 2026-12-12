@@ -15,6 +15,7 @@ import { SommelierPanel } from './components/SommelierPanel'
 import { TastingJournal } from './components/TastingJournal'
 import { MagneticButton } from './components/MagneticButton'
 import { HeroStage } from './components/HeroStage'
+import { JoinInvite } from './components/ShareFridge'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
@@ -447,6 +448,7 @@ function Cellar() {
           <WineStory />
           <CoolerSettingsSheet />
         </>}
+        <JoinInvite />
         <TasteQuiz />
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />

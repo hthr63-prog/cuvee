@@ -1,12 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
-import type { Bottle, CellarState, CoolerModel, Fridge, Lang, Prefs, Saved, Slot, Tasting, Wine } from './types'
+import type { Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine } from './types'
 import { COOLERS, coolerById, fridgeModel, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { followShelf } from './compose'
 import { editShelves, fitToModel, key, uid, type ShelfOp } from './logic'
 import { resize } from './bottle'
 import { startFireSync, startSync, type Account } from './sync'
+import { apply, startShareSync, type Payload } from './share'
 import type { Me } from './auth'
 
 
@@ -22,7 +23,10 @@ type Action =
   | { t: 'fridge-add'; modelId: string; name: string }
   | { t: 'fridge-switch'; id: string }
   | { t: 'fridge-rename'; id: string; name: string }
-  | { t: 'fridge-remove'; id: string }
+  | { t: 'fridge-remove'; id: string; force?: boolean }
+  | { t: 'share-load'; id: string; p: Payload; share: FridgeShare }
+  | { t: 'share-set'; id: string; share: FridgeShare | null }
+  | { t: 'share-join'; p: Payload; share: FridgeShare }
   | { t: 'to-fridge'; uid: string; fridgeId: string }
   | { t: 'model-add'; model: CoolerModel; use?: boolean }
   | { t: 'lang'; lang: Lang }
@@ -96,6 +100,15 @@ function initial(ls: string, adopt?: unknown): Saved {
   return empty()
 }
 
+/** Wines and models a shared fridge brings with it become known here (photos I already have stay). */
+function withShared(s: Saved, p: Payload): Saved {
+  const mine = new Map(s.customWines.map(w => [w.id, w]))
+  const add = p.wines.filter(w => !mine.has(w.id))
+  const models = p.models.filter(m => !s.customModels.some(x => x.id === m.id))
+  if (models.length) registerModels([...s.customModels, ...models])
+  return add.length || models.length ? { ...s, customWines: [...s.customWines, ...add], customModels: [...s.customModels, ...models] } : s
+}
+
 function onActive(s: Saved, fn: (f: Fridge) => Fridge): Saved {
   return { ...s, fridges: s.fridges.map(f => (f.id === s.active ? fn(f) : f)) }
 }
@@ -143,8 +156,23 @@ function reduce(s: Saved, a: Action): Saved {
       return s.fridges.some(f => f.id === a.id) ? { ...s, active: a.id } : s
     case 'fridge-rename':
       return { ...s, fridges: s.fridges.map(f => (f.id === a.id ? { ...f, name: a.name } : f)) }
+    case 'share-load': {
+      const n = withShared(s, a.p)
+      return { ...n, fridges: n.fridges.map(f => (f.id === a.id ? fit(apply(f, a.p, a.share), n) : f)) }
+    }
+    case 'share-set':
+      return { ...s, fridges: s.fridges.map(f => (f.id === a.id ? { ...f, share: a.share ?? undefined } : f)) }
+    case 'share-join': {
+      const there = s.fridges.find(f => f.share?.id === a.share.id)
+      if (there) return { ...s, active: there.id }
+      const n = withShared(s, a.p)
+      const f = fit(apply({ id: uid(), name: a.p.name, modelId: a.p.modelId, temps: a.p.temps, bottles: [] }, a.p, a.share), n)
+      return { ...n, fridges: [...n.fridges, f], active: f.id }
+    }
     case 'fridge-remove': {
-      if (s.fridges.length < 2) return s
+      if (s.fridges.length < 2 && !a.force) return s
+      if (!s.fridges.some(f => f.id === a.id)) return s
+      if (s.fridges.length < 2) return { ...s, fridges: [], active: '' }
       const fridges = s.fridges.filter(f => f.id !== a.id)
       return { ...s, fridges, active: s.active === a.id ? fridges[0].id : s.active }
     }
@@ -210,6 +238,11 @@ interface Ctx {
   temps: number[]
   account: Account
   me: Me
+  /** read and write the shared fridges now */
+  shareNow: () => Promise<void> | undefined
+  /** a shared fridge somebody stopped sharing with me (its name), kept here as my own */
+  lostNote: string | null
+  clearLost: () => void
 }
 const C = createContext<Ctx | null>(null)
 
@@ -219,22 +252,42 @@ export function CellarProvider({ me, ls, adopt, children }: { me: Me; ls: string
   const latest = useRef(saved)
   latest.current = saved
   const sync = useRef<ReturnType<typeof startSync> | null>(null)
+  const shares = useRef<ReturnType<typeof startShareSync> | null>(null)
+  const [lostNote, setLost] = useState<string | null>(null)
+  // shared-fridge actions also land on the latest copy at once, so the sync reads what it just wrote
+  const act = useMemo(() => (a: Action) => {
+    if (a.t.startsWith('share-')) latest.current = reducer(latest.current, a)
+    dispatch(a)
+  }, [])
 
   useEffect(() => {
     if (me.mode === 'device') { setAccount({ status: 'local' }); return }
     const h = (me.mode === 'fire' ? startFireSync : startSync)({ get: () => latest.current, load: x => dispatch({ t: 'load', saved: x }), images: m => dispatch({ t: 'images', images: m }), status: setAccount })
     sync.current = h
-    return () => { h.stop(); sync.current = null }
-  }, [me.mode])
+    let sh: ReturnType<typeof startShareSync> | null = null
+    if (me.mode === 'fire') {
+      sh = startShareSync({
+        get: () => latest.current,
+        load: (id, x) => act({ t: 'share-load', id, p: x.p, share: x.share }),
+        lost: (id, name) => { act({ t: 'share-set', id, share: null }); setLost(name) },
+        images: m => dispatch({ t: 'images', images: m }),
+      })
+      shares.current = sh
+    }
+    return () => { h.stop(); sync.current = null; sh?.stop(); shares.current = null }
+  }, [me.mode, act])
   useEffect(() => {
     try { localStorage.setItem(ls, JSON.stringify(saved)) } catch { /* full or unavailable */ }
     sync.current?.changed(saved)
+    if (saved.fridges.some(f => f.share)) shares.current?.changed()
   }, [saved])
 
+  // tests on the dev server reach the store directly (left out of the real build)
+  if (import.meta.env.DEV) (window as unknown as { __cellar?: unknown }).__cellar = { dispatch: act }
   const v = useMemo(() => {
     const s = view(saved)
-    return { s, dispatch, wine: findWine(s), temps: s.zoneTemps[s.modelId], account, me }
-  }, [saved, account, me])
+    return { s, dispatch: act, wine: findWine(s), temps: s.zoneTemps[s.modelId], account, me, shareNow: () => shares.current?.now(), lostNote, clearLost: () => setLost(null) }
+  }, [saved, account, me, act, lostNote])
   return <C.Provider value={v}>{children}</C.Provider>
 }
 

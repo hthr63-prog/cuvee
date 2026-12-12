@@ -57,6 +57,21 @@ export function catalogWine(winery: Winery, x: CatalogWine, vintage: number): Wi
   return w
 }
 
+/**
+ * A catalogue wine as the add list makes it when you tap it: the store's shelf (price and link),
+ * kashrut and bottle size as the store lists them, and the vintage you have.
+ */
+export function listWine(winery: Winery, x: CatalogWine, vintage: number): Wine {
+  const shop = shelf(x)
+  return composeWine({ name: x.name, nameEn: x.en, wineryEn: winery.en, winery: winery.name, region: x.region ?? winery.region, country: x.country ?? winery.country, varietal: x.varietal, type: x.type, price: x.price || 0 },
+    vintage, {
+      ...(shop ? { market: shop } : {}),
+      ...(x.mevushal ? { kashrut: 'mevushal' as const, kosher: true } : x.kosher ? { kashrut: 'kosher' as const, kosher: true } : {}),
+      ...(x.size && x.size !== 750 ? { size: x.size as Wine['size'] } : {}),
+      ...(x.sweetness ? { sweetness: x.sweetness } : {}),
+    })
+}
+
 /** The cheapest store shelf a catalogue wine is on. */
 /**
  * A wine taken from a store's shelf keeps that store's link. When the catalogue's prices are

@@ -43,6 +43,47 @@ service cloud.firestore {
       }
     }
 
+    // a fridge shared by a few accounts (each keeps their own cellar, taste and journal above).
+    // Members read and edit the fridge; joining takes the invite code's secret (`join`), and a
+    // person can add only themselves; anyone but the owner can only take themselves out; the
+    // owner can take people out, change the code, or delete the shared fridge.
+    match /cuvee_fridges/{fid} {
+      function fKeys() { return request.resource.data.keys().hasOnly(['data','t','members','people','owner','join','proof']); }
+      function fChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function fIn() { return request.auth != null && request.auth.uid in resource.data.members; }
+      function fAdded() { return request.resource.data.members.toSet().difference(resource.data.members.toSet()); }
+      function fRemoved() { return resource.data.members.toSet().difference(request.resource.data.members.toSet()); }
+      function fData() { return request.resource.data.data is string && request.resource.data.data.size() < 900000; }
+
+      allow get: if fIn();
+      allow create: if request.auth != null && fid.matches('^[a-z0-9]{20}$') && fKeys() && fData()
+                    && request.resource.data.owner == request.auth.uid
+                    && request.resource.data.members == [request.auth.uid]
+                    && request.resource.data.people.size() == 1
+                    && request.resource.data.join is string && request.resource.data.join.size() >= 16;
+      allow update: if request.auth != null && fKeys() && (
+                       // a member changes the fridge itself
+                       (fIn() && fChanged().hasOnly(['data','t']) && fData())
+                       // joining with the code: only myself, and only with the secret
+                    || (!fIn() && fChanged().hasOnly(['members','people','proof'])
+                        && request.resource.data.proof == resource.data.join
+                        && fAdded() == [request.auth.uid].toSet() && fRemoved().size() == 0
+                        && request.resource.data.members.size() <= 6
+                        && request.resource.data.people.size() == request.resource.data.members.size())
+                       // leaving (anyone but the owner)
+                    || (fIn() && request.auth.uid != resource.data.owner && fChanged().hasOnly(['members','people'])
+                        && fRemoved() == [request.auth.uid].toSet() && fAdded().size() == 0)
+                       // the owner: takes people out, changes the code
+                    || (request.auth.uid == resource.data.owner && fChanged().hasOnly(['members','people','join','data','t'])
+                        && request.auth.uid in request.resource.data.members && fAdded().size() == 0));
+      allow delete: if request.auth != null && request.auth.uid == resource.data.owner;
+      match /photos/{id} {
+        function pIn() { return request.auth != null && request.auth.uid in get(/databases/$(database)/documents/cuvee_fridges/$(fid)).data.members; }
+        allow read: if pIn();
+        allow write: if pIn() && request.resource.data.keys().hasOnly(['photo','cutout']);
+      }
+    }
+
     // who is the admin: created by hand in the console (a document named after the admin's id, no fields needed).
     match /cuvee_admins/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;

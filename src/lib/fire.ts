@@ -53,6 +53,8 @@ const MSG: Record<string, string> = {
   PERMISSION_DENIED: 'השמירה בענן עוד לא הופעלה באתר (כללי Firestore)',
   NAME_TAKEN: 'השם הזה כבר תפוס. נסו שם אחר',
   EXPIRED: 'צריך להתחבר מחדש',
+  BAD_CODE: 'הקוד לא תקין או שכבר הוחלף. בקשו קוד חדש',
+  FAILED_PRECONDITION: 'המקרר השתנה בינתיים. נסו שוב',
 }
 export const fireMessage = (e: unknown) => MSG[String((e as FireError)?.code || '').split(' ')[0].split(':')[0]] || 'משהו השתבש. בדקו את החיבור ונסו שוב'
 
@@ -76,14 +78,15 @@ async function token() {
 
 // ---- Firestore, through REST, with flat documents ---------------------------
 
-type Val = string | number | boolean | null
+type Val = string | number | boolean | null | string[]
+const one = (v: Exclude<Val, string[]>) => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: v }
 const enc = (o: Record<string, Val | undefined>) => ({
   fields: Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) =>
-    [k, v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { stringValue: v }])),
+    [k, Array.isArray(v) ? { arrayValue: { values: v.map(x => one(x)) } } : one(v as Exclude<Val, string[]>)])),
 })
-type FsVal = { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean; nullValue?: null }
-const dec = (d: { fields?: Record<string, FsVal> }) => Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) =>
-  [k, v.stringValue ?? (v.integerValue !== undefined ? +v.integerValue : v.doubleValue ?? v.booleanValue ?? null)]))
+type FsVal = { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean; nullValue?: null; arrayValue?: { values?: FsVal[] } }
+const val = (v: FsVal): unknown => v.arrayValue ? (v.arrayValue.values ?? []).map(val) : v.stringValue ?? (v.integerValue !== undefined ? +v.integerValue : v.doubleValue ?? v.booleanValue ?? null)
+const dec = (d: { fields?: Record<string, FsVal> }) => Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, val(v)]))
 
 const base = () => `https://firestore.googleapis.com/v1/projects/${CFG.project}/databases/(default)/documents`
 async function fs(path: string, opt: RequestInit = {}, anon = false) {
@@ -205,8 +208,10 @@ export async function getPhotos() {
  * The person's right to be forgotten: the cellar and its photos are emptied and
  * the sign-in is deleted. The username stays reserved, pointing at nobody.
  */
-export async function fireDeleteMe() {
+export async function fireDeleteMe(shared: { id: string; owner: boolean }[] = []) {
   if (!S) throw new FireError('EXPIRED')
+  // shared fridges: the ones I made go away, from the others I step out
+  for (const f of shared) await (f.owner ? fridgeDelete(f.id) : fridgeDrop(f.id, S.uid, S.name)).catch(() => null)
   const photos = await getPhotos().catch(() => [])
   await Promise.all(photos.map(p => putPhoto(p.id, {}).catch(() => null)))
   await fs(`cuvee_cellars/${S.key}`, { method: 'PATCH', body: JSON.stringify(enc({ data: '{}', t: Date.now() })) })
@@ -215,3 +220,68 @@ export async function fireDeleteMe() {
 }
 export const putPhoto = (id: string, p: { photo?: string; cutout?: string }) =>
   fs(`cuvee_cellars/${S!.key}/photos/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(enc({ photo: p.photo ?? null, cutout: p.cutout ?? null })) })
+
+// ---- a fridge shared by a few people ----------------------------------------
+/*
+ * cuvee_fridges/<id>: one fridge that several accounts open as their own. Each person keeps
+ * their own taste, journal and Alex; only the fridge (model, shelves, temperatures, bottles)
+ * is shared. `members` are the accounts (uids) that may open it, `people` their names, in the
+ * same order. Joining needs the invite code (<id>.<join>): the rules let a person add only
+ * themselves, and only by quoting the secret `join`. The owner can take people out or change
+ * the code; anyone else can only leave.
+ */
+export interface FridgeDoc { data: string; t: number; members: string[]; people: string[]; owner: string; join?: string; updateTime: string }
+
+const docName = (p: string) => `projects/${CFG.project}/databases/(default)/documents/${p}`
+async function commit(writes: unknown[]) {
+  const r = await fetch(`${base()}:commit`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify({ writes }) })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new FireError(r.status === 404 ? 'NOT_FOUND' : j?.error?.status || 'ERR')
+}
+const strs = (a: string[]) => ({ values: a.map(x => ({ stringValue: x })) })
+const rand = (n: number) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join('') }
+export const me = () => S && { uid: S.uid, name: S.name }
+
+export async function fridgeGet(id: string): Promise<FridgeDoc | null> {
+  const d = await fs(`cuvee_fridges/${id}`)
+  if (!d) return null
+  return { ...(dec(d) as unknown as Omit<FridgeDoc, 'updateTime'>), updateTime: d.updateTime }
+}
+/** Share one of my fridges: returns its id and the invite code. */
+export async function fridgeCreate(data: string, t: number) {
+  if (!S) throw new FireError('EXPIRED')
+  const id = rand(20), join = rand(16)
+  await fs(`cuvee_fridges?documentId=${id}`, { method: 'POST', body: JSON.stringify(enc({ data, t, members: [S.uid], people: [S.name], owner: S.uid, join })) })
+  return { id, code: `${id}.${join}` }
+}
+/** Save the fridge, only over the copy I last read (otherwise: FAILED_PRECONDITION, read and merge first). */
+export const fridgePut = (id: string, data: string, t: number, updateTime: string) =>
+  fs(`cuvee_fridges/${id}?updateMask.fieldPaths=data&updateMask.fieldPaths=t&currentDocument.updateTime=${encodeURIComponent(updateTime)}`, { method: 'PATCH', body: JSON.stringify(enc({ data, t })) })
+export const parseCode = (code: string) => { const m = code.trim().match(/([a-z2-9]{20})\.([a-z2-9]{16})/); return m ? { id: m[1], join: m[2] } : null }
+export async function fridgeJoin(code: string) {
+  if (!S) throw new FireError('EXPIRED')
+  const c = parseCode(code)
+  if (!c) throw new FireError('BAD_CODE')
+  await commit([{ update: { name: docName(`cuvee_fridges/${c.id}`), fields: { proof: { stringValue: c.join } } }, updateMask: { fieldPaths: ['proof'] },
+    updateTransforms: [{ fieldPath: 'members', appendMissingElements: strs([S.uid]) }, { fieldPath: 'people', appendMissingElements: strs([S.name]) }], currentDocument: { exists: true } }])
+    .catch(e => { throw new FireError((e as FireError).code === 'PERMISSION_DENIED' || (e as FireError).code === 'NOT_FOUND' ? 'BAD_CODE' : (e as FireError).code) })
+  return c.id
+}
+/** Take someone out (the owner), or myself (anyone but the owner). */
+export async function fridgeDrop(id: string, uid: string, name: string) {
+  await commit([{ update: { name: docName(`cuvee_fridges/${id}`), fields: {} }, updateMask: { fieldPaths: [] },
+    updateTransforms: [{ fieldPath: 'members', removeAllFromArray: strs([uid]) }, { fieldPath: 'people', removeAllFromArray: strs([name]) }], currentDocument: { exists: true } }])
+}
+/** The owner: a new code, so the old one stops working. */
+export async function fridgeNewCode(id: string) {
+  const join = rand(16)
+  await fs(`cuvee_fridges/${id}?updateMask.fieldPaths=join`, { method: 'PATCH', body: JSON.stringify(enc({ join })) })
+  return `${id}.${join}`
+}
+export const fridgeDelete = (id: string) => fs(`cuvee_fridges/${id}`, { method: 'DELETE' })
+export const fridgePhotoPut = (id: string, wid: string, p: { photo?: string; cutout?: string }) =>
+  fs(`cuvee_fridges/${id}/photos/${encodeURIComponent(wid)}`, { method: 'PATCH', body: JSON.stringify(enc({ photo: p.photo ?? null, cutout: p.cutout ?? null })) })
+export async function fridgePhotos(id: string) {
+  const j = await fs(`cuvee_fridges/${id}/photos?pageSize=300`)
+  return ((j?.documents ?? []) as { name: string; fields: Record<string, FsVal> }[]).map(d => ({ id: decodeURIComponent(d.name.split('/').pop()!), ...(dec(d) as { photo?: string; cutout?: string }) }))
+}

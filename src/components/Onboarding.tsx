@@ -1,3 +1,4 @@
+import { JoinByCode } from './ShareFridge'
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { COOLERS, coolerById } from '../data/modelsData'
@@ -36,6 +37,7 @@ export function Onboarding() {
           <h1 className="mt-1 font-display text-[clamp(36px,6vw,60px)] leading-[1.04]">נתחיל מהמקרר שלך</h1>
           <p className="mt-3 max-w-2xl text-lg text-mist">המרתף ריק. בחרו את דגם מקרר היין שיש לכם בבית: נבנה ממנו תאום דיגיטלי עם אותם מדפים, אותה קיבולת ואותם אזורי טמפרטורה. אחר כך מוסיפים את הבקבוקים, בסריקת תווית או בהקלדה.</p>
           <p className="mt-2 max-w-2xl text-sm text-mist">יש לכם כבר מרתף בחשבון אחר? בתפריט החשבון (העיגול למעלה) יש "העברת המרתף בין חשבונות".</p>
+          <div className="max-w-2xl"><JoinByCode /></div>
         </motion.div>
 
         <ol className="mt-10 grid gap-8">

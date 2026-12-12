@@ -168,11 +168,12 @@ function DeleteMe({ me, onGone }: { me: Me; onGone: () => void }) {
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const { s } = useCellar()
   if (me.mode === 'cloud') return <p className="mt-6 text-xs text-mist">למחיקת החשבון והנתונים בגרסה שבתוך Claude, פנו למנהל האפליקציה.</p>
   const go = async () => {
     setBusy(true); setErr('')
     try {
-      if (me.mode === 'fire') await fireDeleteMe()
+      if (me.mode === 'fire') await fireDeleteMe(s.fridges.flatMap(f => (f.share ? [{ id: f.share.id, owner: f.share.owner }] : [])))
       else forgetDeviceAccount(me.key)
       try { localStorage.removeItem(cellarKey(me)) } catch { /* private mode */ }
       onGone()

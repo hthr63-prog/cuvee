@@ -2,16 +2,17 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import type { Slot, Wine } from '../lib/types'
 import { MARKET, WINES } from '../data/winesData'
-import { TYPE_LABEL, anyFree, bestZone, freeSlot, key, occupancy, uid } from '../lib/logic'
+import { TYPE_LABEL, YEAR, anyFree, ils, bestZone, freeSlot, key, occupancy, uid } from '../lib/logic'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { Sheet } from './Sheet'
 import { BottleImage } from './BottleImage'
 import { MagneticButton } from './MagneticButton'
 import { ManualEntry } from './ManualEntry'
+import { findInCatalog } from '../lib/catalogSearch'
 import { cropLabel, cutoutBottle, photoToDataUrl } from '../lib/photo'
 import { aiError, canRecognize, recognize } from '../lib/ai'
-import { wineFromRecognition } from '../lib/compose'
+import { listWine, wineFromRecognition } from '../lib/compose'
 
 /* Bottles the simulated scanner "recognises", in turn. */
 const POOL = ['m-chablis', 'm-brunello', 'm-vitkin-carignan', 'm-pinot', 'm-bandol', 'm-champ-krug', 'tzora-misty-19', 'loosen-wehlener-20']
@@ -91,6 +92,8 @@ export function LabelScannerModal() {
   const [preview, setPreview] = useState<Wine | null>(null)
   const [aiOK, setAiOK] = useState(false)
   const [found, setFound] = useState<Wine | null>(null)
+  // the scanned wine is in the catalogue: it goes in as if picked from the list; the label's own card stays at hand
+  const [inList, setInList] = useState<{ list: Wine; label: Wine } | null>(null)
   const [conf, setConf] = useState(0)
   const [aiErr, setAiErr] = useState('')
   const files = useRef<{ front: File | null; back: File | null }>({ front: null, back: null })
@@ -100,7 +103,7 @@ export function LabelScannerModal() {
   useEffect(() => { const t = setTimeout(() => setPreview(manual), 450); return () => clearTimeout(t) }, [manual])
 
   useEffect(() => {
-    if (scanner.open) { setTab(scanner.tab); setPhase('idle'); setStep(0); setCount(1); setImgs({ front: null, back: null }); setFound(null); setAiErr(''); files.current = { front: null, back: null } }
+    if (scanner.open) { setTab(scanner.tab); setPhase('idle'); setStep(0); setCount(1); setImgs({ front: null, back: null }); setFound(null); setInList(null); setAiErr(''); files.current = { front: null, back: null } }
     else ctl.current?.abort()
   }, [scanner.open, scanner.tab])
 
@@ -128,7 +131,13 @@ export function LabelScannerModal() {
       const label = rec.labelBox ? await cropLabel(photo, rec.labelBox).catch(() => null) : null
       const cut = label ? null : await cutoutBottle(photo, rec.bottleBox).catch(() => null)
       if (c.signal.aborted) return
-      setFound(wineFromRecognition(rec, photo, cut, label)); setConf(rec.confidence)
+      const byLabel = wineFromRecognition(rec, photo, cut, label)
+      const m = findInCatalog(rec.wine)
+      if (m) {
+        const list = listWine(m.winery, m.wine, rec.wine.vintage ?? m.wine.vintage ?? YEAR - 4)
+        setInList({ list, label: byLabel }); setFound(list)
+      } else { setInList(null); setFound(byLabel) }
+      setConf(rec.confidence)
       setStep(STEPS.length - 1)
       setTimeout(() => setPhase('done'), 350)
     } catch (e) {
@@ -248,7 +257,7 @@ export function LabelScannerModal() {
                     <motion.div variants={{ h: { opacity: 0, y: 10 }, v: { opacity: 1, y: 0 } }} className="flex items-center gap-3">
                       <BottleImage wine={wine} className="h-20 w-auto" />
                       <div>
-                        <div className="text-xs text-gold-2">{found ? `זוהה בביטחון ${Math.round(conf * 100)}%` : 'סימולציה · בקבוק לדוגמה'}</div>
+                        <div className="text-xs text-gold-2">{found ? (inList && found === inList.list ? 'נמצא במאגר היינות' : `זוהה בביטחון ${Math.round(conf * 100)}%`) : 'סימולציה · בקבוק לדוגמה'}</div>
                         <div className="font-display text-2xl leading-tight">{wine.name}</div>
                         <div className="text-sm text-mist" dir="ltr" style={{ textAlign: 'right' }}>{wine.nameEn}</div>
                       </div>
@@ -260,12 +269,24 @@ export function LabelScannerModal() {
                         </motion.div>
                       ))}
                     </dl>
+                    {inList && (
+                      <motion.div variants={{ h: { opacity: 0 }, v: { opacity: 1 } }} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
+                        {found === inList.list ? (
+                          <>
+                            <p>היין נמצא במאגר, ונכנס בדיוק כמו בבחירה מהרשימה{inList.list.market ? <>: <span className="num">{ils(inList.list.market.price)}</span> ב{inList.list.market.store}</> : ''}.</p>
+                            <button type="button" onClick={() => setFound(inList.label)} className="mt-1 min-h-10 text-gold-2 hover:underline">זה לא היין הזה? להוסיף לפי התווית שצולמה</button>
+                          </>
+                        ) : (
+                          <button type="button" onClick={() => setFound(inList.list)} className="min-h-10 text-gold-2 hover:underline">חזרה ליין מהמאגר: {inList.list.name}</button>
+                        )}
+                      </motion.div>
+                    )}
                     <motion.p variants={{ h: { opacity: 0 }, v: { opacity: 1 } }} className="text-sm text-mist">{wine.notes}</motion.p>
                     <motion.div variants={{ h: { opacity: 0, y: 8 }, v: { opacity: 1, y: 0 } }}>{Recommendation}</motion.div>
                     <motion.div variants={{ h: { opacity: 0 }, v: { opacity: 1 } }} className="flex flex-wrap items-center justify-between gap-3">
                       {Count}
                       <div className="flex gap-2">
-                        <MagneticButton variant="ghost" onClick={() => { setTurn(t => t + 1); setFound(null); setPhase('idle') }}>{found ? 'סריקה מחדש' : 'בקבוק אחר'}</MagneticButton>
+                        <MagneticButton variant="ghost" onClick={() => { setTurn(t => t + 1); setFound(null); setInList(null); setPhase('idle') }}>{found ? 'סריקה מחדש' : 'בקבוק אחר'}</MagneticButton>
                         <MagneticButton variant="gold" onClick={() => add(wine)}>הוספה למדף</MagneticButton>
                       </div>
                     </motion.div>

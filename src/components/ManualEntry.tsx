@@ -7,32 +7,15 @@ import { norm } from '../lib/sommelier/text'
 import { TYPE_LABEL, YEAR } from '../lib/logic'
 import { cutoutBottle, photoToDataUrl } from '../lib/photo'
 import { aiError, canAsk, canRecognize, describeWine, recognize, searchWines, type Recognized, type WebHit } from '../lib/ai'
-import { catalogWine, composeWine, matchCatalog, shelf } from '../lib/compose'
+import { catalogWine, composeWine, shelf } from '../lib/compose'
 import { BottleImage } from './BottleImage'
+import { findInCatalog, searchCatalog, tokenRe } from '../lib/catalogSearch'
+export { searchCatalog }
 
 const YEARS = Array.from({ length: 30 }, (_, i) => YEAR - i)
 
-// search text for every catalogue wine, built once
-let INDEX: { w: Winery; x: CatalogWine; text: string; name: string }[] | null = null
-const index = () => INDEX ??= ALL_WINES.map(({ w, x }) => ({ w, x, name: norm(x.name), text: norm([x.name, x.en, w.name, w.en, x.varietal, x.region ?? w.region, x.country ?? w.country, x.kosher ? 'כשר' : '', x.mevushal ? 'מבושל' : '', x.size ? SIZE_SHORT[x.size as BottleSize] + ' ' + x.size : ''].join(' ')) }))
 /** " · כשר מבושל · מגנום" */
 const tags = (x: CatalogWine) => (x.mevushal ? ' · כשר מבושל' : x.kosher ? ' · כשר' : '') + (x.size ? ` · ${SIZE_SHORT[x.size as BottleSize] || x.size + ' מ״ל'}` : '')
-// a Hebrew prefix letter (ו ה ב ל מ ש כ) may stick to a word
-const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-// and the query may carry one too: "מרקנאטי" is "from Recanati"
-const tokenRe = (t: string) => new RegExp(`(^|\\s)[והבלמשכ]?(?:${esc(t)}${/^[והבלמשכ]/.test(t) && t.length > 3 ? '|' + esc(t.slice(1)) : ''})`)
-export function searchCatalog(q: string) {
-  const toks = norm(q).split(/\s+/).filter(Boolean)
-  if (!toks.length) return []
-  const res = toks.map(tokenRe)
-  return index().filter(e => res.every(r => r.test(e.text))).map(e => {
-    let s = 0
-    if (e.name.startsWith(toks[0])) s += 4
-    if (res.every(r => r.test(e.name))) s += 3
-    if (e.x.shops) s += 1
-    return { ...e, s }
-  }).sort((a, b) => b.s - a.s || a.x.name.length - b.x.name.length)
-}
 /** "₪59.90 · בנא משקאות" for a catalogue wine on a shelf */
 const shelfLine = (x: CatalogWine) => {
   const l = SHOP_KEYS.filter(s => x.shops?.[s]).map(s => ({ s, p: x.shops![s]![1] })).sort((a, b) => a.p - b.p)
@@ -127,7 +110,7 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
       if (c.signal.aborted) return
       setAi(rec)
       const r = rec.wine
-      const m = matchCatalog(r)
+      const m = findInCatalog(r)
       if (m) { setCustom(false); setWinery(m.winery); setPick(m.wine) }
       else { setCustom(true); setF({ name: r.name, winery: r.winery ?? '', varietal: r.varietal ?? '', region: r.region ?? '', country: r.country || 'ישראל', type: r.type }) }
       if (r.vintage) setVintage(r.vintage)

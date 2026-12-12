@@ -9,11 +9,12 @@ import { MagneticButton } from './MagneticButton'
 import { tr } from '../lib/i18n'
 import { HouseLabelPicker } from './HouseLabelPicker'
 import { ShelfEditor } from './ShelfEditor'
+import { ShareFridge } from './ShareFridge'
 
 /** Everything about the appliances: which fridges you own, each one's model and zone temperatures. */
 export function CoolerSettingsSheet() {
   const { settings, setSettings, say } = useUi()
-  const { s, temps, dispatch } = useCellar()
+  const { s, temps, dispatch, me } = useCellar()
   const model = s.model
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -65,13 +66,22 @@ export function CoolerSettingsSheet() {
                       <input className="w-full bg-transparent font-medium outline-none focus:underline" value={f.name} aria-label="שם המקרר"
                         onChange={e => dispatch({ t: 'fridge-rename', id: f.id, name: e.target.value })} />
                       <div className="num truncate text-xs text-mist"><span dir="ltr">{m.brand} {m.model}</span> · {f.bottles.length} בקבוקים</div>
+                      {f.share && <div className="truncate text-xs text-gold-2">{f.share.people.length > 1 ? `משותף עם ${f.share.people.filter(p => p !== me.name).join(', ')}` : 'משותף · מחכה שיצטרפו'}</div>}
                     </div>
-                    {s.fridges.length > 1 && (
-                      <button type="button" onClick={() => {
+                    {(s.fridges.length > 1 || f.share) && (
+                      <button type="button" onClick={async () => {
                         if (confirm !== f.id) { setConfirm(f.id); return }
-                        dispatch({ t: 'fridge-remove', id: f.id }); setConfirm(null); say(`${f.name} הוסר`)
-                      }} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs ${confirm === f.id ? 'border-red-400/70 text-red-300' : 'border-white/10 text-mist hover:text-alabaster'}`}>
-                        {confirm === f.id ? 'בטוח? הסרה' : 'הסרה'}
+                        setConfirm(null)
+                        if (f.share) {
+                          try {
+                            const F = await import('../lib/fire')
+                            if (f.share.owner) await F.fridgeDelete(f.share.id)
+                            else await F.fridgeDrop(f.share.id, F.me()!.uid, me.name)
+                          } catch (e) { say((await import('../lib/fire')).fireMessage(e)); return }
+                        }
+                        dispatch({ t: 'fridge-remove', id: f.id, force: !!f.share }); say(`${f.name} הוסר`)
+                      }} className={`min-h-10 shrink-0 rounded-full border px-3 text-xs ${confirm === f.id ? 'border-red-400/70 text-red-300' : 'border-white/10 text-mist hover:text-alabaster'}`}>
+                        {confirm === f.id ? (f.share?.owner ? 'בטוח? יוסר גם אצל השותפים' : 'בטוח? הסרה') : 'הסרה'}
                       </button>
                     )}
                   </li>
@@ -79,6 +89,8 @@ export function CoolerSettingsSheet() {
               })}
             </ul>
             <button type="button" onClick={() => setAdding(true)} className="mt-2 min-h-11 w-full rounded-2xl border border-dashed border-white/20 text-sm text-mist hover:border-gold/60 hover:text-gold-2">+ הוספת מקרר נוסף</button>
+
+            <ShareFridge fridge={active} />
 
             <section className="mt-8">
               <h3 className="mb-1 text-lg font-medium">דגם: {active.name}</h3>

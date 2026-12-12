@@ -116,6 +116,19 @@ export interface Fridge {
   bottles: Bottle[]
   /** the shelves as they really are at home (taken out, moved or added); none = as the model ships */
   shelves?: Shelf[]
+  /** shared with other accounts (public site): the shared copy's id, and where this copy stands */
+  share?: FridgeShare
+}
+
+export interface FridgeShare {
+  id: string
+  /** I made it (and may take people out, change the code or stop sharing) */
+  owner: boolean
+  /** everyone in it, by name, me included */
+  people: string[]
+  /** the shared copy's stamp and content when this copy last matched it */
+  t: number
+  base: string
 }
 
 export type Lang = 'he' | 'en' | 'fr' | 'es' | 'it' | 'de' | 'ru' | 'ar'
