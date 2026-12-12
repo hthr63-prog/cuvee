@@ -33,7 +33,7 @@ const ATTRS = ['aria-label', 'placeholder', 'title', 'alt']
 function names(): Record<string, string> {
   const d: Record<string, string> = {}
   for (const w of [...WINES, ...MARKET]) { if (w.nameEn) d[w.name] = w.nameEn; if (w.wineryEn) d[w.winery] = w.wineryEn }
-  for (const y of WINERIES) { d[y.name] = y.en; for (const w of y.wines) d[w.name] = w.en }
+  for (const y of WINERIES) { if (y.en) d[y.name] = y.en; for (const w of y.wines) if (w.en) d[w.name] = w.en }
   return d
 }
 

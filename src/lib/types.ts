@@ -30,6 +30,8 @@ export interface Wine {
   tannin: number        // 1–5
   acidity: number       // 1–5
   sweetness: number     // 1–5
+  /** kosher, as the stores list it */
+  kosher?: boolean
   oak: number           // 1–5
   notes: string
   pairings: Pairing[]

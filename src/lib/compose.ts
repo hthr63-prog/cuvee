@@ -1,5 +1,5 @@
 import type { Wine, WineType } from './types'
-import { WINERIES, windowFor, type CatalogWine, type Winery } from '../data/catalog'
+import { WINERIES, windowFor, shopUrl, SHOP_NAMES, SHOPS_AT, type CatalogWine, type Winery } from '../data/catalog'
 import type { Recognized } from './ai'
 import { profileFor, windowFrom } from './sommelier/profile'
 
@@ -44,23 +44,30 @@ export function composeWine(base: Base, vintage: number, extra: Partial<Wine> = 
 const previews = new Map<string, Wine>()
 /** A stable preview card for a catalogue wine (so its rendered bottle is cached). */
 export function catalogWine(winery: Winery, x: CatalogWine, vintage: number): Wine {
-  const k = x.en + vintage
+  const k = winery.name + '|' + x.name + '|' + vintage
   let w = previews.get(k)
   if (!w) {
-    w = composeWine({ name: x.name, nameEn: x.en, wineryEn: winery.en, winery: winery.name, region: winery.region, country: winery.country, varietal: x.varietal, type: x.type, price: x.price ?? 0 }, vintage)
+    w = composeWine({ name: x.name, nameEn: x.en, wineryEn: winery.en, winery: winery.name, region: x.region ?? winery.region, country: x.country ?? winery.country, varietal: x.varietal, type: x.type, price: x.price ?? 0 },
+      vintage, { ...(x.kosher ? { kosher: true } : {}), ...(x.sweetness ? { sweetness: Math.max(x.sweetness, x.type === 'dessert' ? 5 : 1) } : {}), ...(shelf(x) ? { market: shelf(x)! } : {}) })
     previews.set(k, w)
   }
   return w
+}
+
+/** The cheapest store shelf a catalogue wine is on. */
+export function shelf(x: CatalogWine): NonNullable<Wine['market']> | null {
+  const l = (['b', 'w'] as const).filter(s => x.shops?.[s]).map(s => ({ s, id: x.shops![s]![0], p: x.shops![s]![1] })).sort((a, b) => a.p - b.p)[0]
+  return l ? { price: l.p, store: SHOP_NAMES[l.s], url: shopUrl(l.s, l.id), at: SHOPS_AT, estimate: false } : null
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 /** Find the recognised wine in the catalogue, if it's there. */
 export function matchCatalog(r: Recognized['wine']): { winery: Winery; wine: CatalogWine } | null {
   const we = norm(r.wineryEn ?? ''), wh = norm(r.winery ?? '')
-  const winery = WINERIES.find(w => (we && (norm(w.en).includes(we) || we.includes(norm(w.en)))) || (wh && (norm(w.name).includes(wh) || wh.includes(norm(w.name)))))
+  const winery = WINERIES.find(w => (we && w.en && (norm(w.en).includes(we) || we.includes(norm(w.en)))) || (wh && (norm(w.name).includes(wh) || wh.includes(norm(w.name)))))
   if (!winery) return null
   const ne = norm(r.nameEn ?? ''), nh = norm(r.name)
-  const wine = winery.wines.find(x => (ne && (norm(x.en).includes(ne) || ne.includes(norm(x.en)))) || (nh && (norm(x.name).includes(nh) || nh.includes(norm(x.name)))))
+  const wine = winery.wines.find(x => (ne && x.en && (norm(x.en).includes(ne) || ne.includes(norm(x.en)))) || (nh && (norm(x.name).includes(nh) || nh.includes(norm(x.name)))))
   return wine ? { winery, wine } : null
 }
 

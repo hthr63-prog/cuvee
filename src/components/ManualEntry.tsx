@@ -1,14 +1,41 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Wine, WineType } from '../lib/types'
-import { WINERIES, type CatalogWine, type Winery } from '../data/catalog'
+import { ALL_WINES, SHOP_NAMES, WINERIES, type CatalogWine, type Winery } from '../data/catalog'
+import { norm } from '../lib/sommelier/text'
 import { TYPE_LABEL, YEAR } from '../lib/logic'
 import { cutoutBottle, photoToDataUrl } from '../lib/photo'
 import { aiError, canAsk, canRecognize, describeWine, recognize, searchWines, type Recognized, type WebHit } from '../lib/ai'
-import { catalogWine, composeWine, matchCatalog } from '../lib/compose'
+import { catalogWine, composeWine, matchCatalog, shelf } from '../lib/compose'
 import { BottleImage } from './BottleImage'
 
 const YEARS = Array.from({ length: 30 }, (_, i) => YEAR - i)
+
+// search text for every catalogue wine, built once
+let INDEX: { w: Winery; x: CatalogWine; text: string; name: string }[] | null = null
+const index = () => INDEX ??= ALL_WINES.map(({ w, x }) => ({ w, x, name: norm(x.name), text: norm([x.name, x.en, w.name, w.en, x.varietal, x.region ?? w.region, x.country ?? w.country, x.kosher ? 'כשר' : ''].join(' ')) }))
+// a Hebrew prefix letter (ו ה ב ל מ ש כ) may stick to a word
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// and the query may carry one too: "מרקנאטי" is "from Recanati"
+const tokenRe = (t: string) => new RegExp(`(^|\\s)[והבלמשכ]?(?:${esc(t)}${/^[והבלמשכ]/.test(t) && t.length > 3 ? '|' + esc(t.slice(1)) : ''})`)
+function searchCatalog(q: string) {
+  const toks = norm(q).split(/\s+/).filter(Boolean)
+  if (!toks.length) return []
+  const res = toks.map(tokenRe)
+  return index().filter(e => res.every(r => r.test(e.text))).map(e => {
+    let s = 0
+    if (e.name.startsWith(toks[0])) s += 4
+    if (res.every(r => r.test(e.name))) s += 3
+    if (e.x.shops) s += 1
+    return { ...e, s }
+  }).sort((a, b) => b.s - a.s || a.x.name.length - b.x.name.length)
+}
+/** "₪59.90 · בנא משקאות" for a catalogue wine on a shelf */
+const shelfLine = (x: CatalogWine) => {
+  const l = (['b', 'w'] as const).filter(s => x.shops?.[s]).map(s => ({ s, p: x.shops![s]![1] })).sort((a, b) => a.p - b.p)
+  return l.length ? `₪${l[0].p % 1 ? l[0].p.toFixed(2) : l[0].p} · ${SHOP_NAMES[l[0].s]}${l.length > 1 ? ' ועוד' : ''}` : x.price ? `~₪${x.price}` : ''
+}
+const BIG = [...WINERIES].sort((a, b) => b.wines.length - a.wines.length).slice(0, 18)
 
 /**
  * Pick a winery, then one of its wines and the vintage — or type an unlisted
@@ -20,6 +47,7 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
   const [q, setQ] = useState('')
   const [winery, setWinery] = useState<Winery | null>(null)
   const [pick, setPick] = useState<CatalogWine | null>(null)
+  const [more, setMore] = useState(false)
   const [custom, setCustom] = useState(false)
   const [vintage, setVintage] = useState(YEAR - 4)
   const [price, setPrice] = useState('')
@@ -110,17 +138,20 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
   }
 
   const hits = useMemo(() => {
-    const t = q.trim().toLowerCase()
-    if (!t) return { wineries: WINERIES, wines: [] as { w: Winery; x: CatalogWine }[] }
-    const wines = WINERIES.flatMap(w => w.wines.map(x => ({ w, x }))).filter(({ w, x }) => (x.name + ' ' + x.en + ' ' + w.name + ' ' + w.en + ' ' + x.varietal).toLowerCase().includes(t)).slice(0, 14)
-    return { wineries: WINERIES.filter(w => (w.name + w.en + w.region).toLowerCase().includes(t)), wines }
+    const t = q.trim()
+    if (!t) return { wineries: BIG, wines: [] as { w: Winery; x: CatalogWine }[], total: 0 }
+    const all = searchCatalog(t)
+    const tn = norm(t)
+    const tr = tokenRe(tn)
+    const wineries = WINERIES.filter(w => tr.test(norm(w.name + ' ' + w.en))).slice(0, 6)
+    return { wineries, wines: all.slice(0, 30), total: all.length }
   }, [q])
 
   const wine: Wine | null = useMemo(() => {
     const base = custom
       ? { name: f.name.trim(), nameEn: ai?.wine.nameEn ?? '', wineryEn: ai?.wine.wineryEn ?? '', winery: f.winery.trim() || 'יקב בוטיק', region: f.region, country: f.country, varietal: f.varietal, type: f.type, price: +price || 0 }
       : winery && pick
-        ? { name: pick.name, nameEn: pick.en, wineryEn: winery.en, winery: winery.name, region: winery.region, country: winery.country, varietal: pick.varietal, type: pick.type, price: +price || pick.price || 0 }
+        ? { name: pick.name, nameEn: pick.en, wineryEn: winery.en, winery: winery.name, region: pick.region ?? winery.region, country: pick.country ?? winery.country, varietal: pick.varietal, type: pick.type, price: +price || pick.price || 0 }
         : null
     if (!base || !base.name) return null
     // recognition knows this wine's own window, structure and colours; the user keeps the vintage
@@ -131,14 +162,15 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
       serveTemp: r.serveTemp, decant: r.decant, body: r.body, tannin: r.tannin, acidity: r.acidity, sweetness: r.sweetness, oak: r.oak,
       notes: r.notes, pairings: r.pairings, shape: r.shape, glass: r.glass, capsule: r.capsule, label: r.label,
     } : {}
-    const w = composeWine(base, vintage, extra, notes)
+    const shop = !custom && pick ? shelf(pick) : null
+    const w = composeWine(base, vintage, { ...(shop ? { market: shop } : {}), ...(!custom && pick?.sweetness ? { sweetness: pick.sweetness } : {}), ...extra }, notes)
     return { ...w, photo: cutout ? undefined : photo ?? undefined, cutout: cutout ?? undefined }
   }, [custom, f, winery, pick, vintage, price, notes, photo, cutout, ai])
 
   useEffect(() => { onChange(wine) }, [wine, onChange])
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(o => ({ ...o, [k]: e.target.value }))
-  const choose = (w: Winery, x: CatalogWine) => { setWinery(w); setPick(x); setCustom(false) }
+  const choose = (w: Winery, x: CatalogWine) => { setWinery(w); setPick(x); setCustom(false); setMore(false); if (x.vintage) setVintage(x.vintage) }
   const clearPhoto = () => { ctl.current?.abort(); setPhoto(null); setCutout(null); setAi(null); setAiState('idle'); setAiMsg('') }
 
   return (
@@ -188,13 +220,16 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
           <motion.div key="list" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid gap-3">
             {!winery ? (
               <>
-                <input id="m-q" className="field" placeholder={canWeb ? "חיפוש כל יין בעולם: שם, יקב או זן" : "חיפוש יקב או יין (למשל: ירדן, קסטל, Penfolds)"} value={q} onChange={e => setQ(e.target.value)} />
-                <ul className="grid max-h-80 gap-1 overflow-y-auto pe-1">
+                <input id="m-q" className="field" type="search" enterKeyHint="search" autoComplete="off" placeholder={canWeb ? "חיפוש כל יין בעולם: שם, יקב או זן" : `חיפוש בין ${ALL_WINES.length.toLocaleString('he-IL')} יינות: שם, יקב או זן`} value={q} onChange={e => setQ(e.target.value)} />
+                {!q.trim() && <p className="-mt-1 text-xs text-mist">כל היינות של בנא משקאות ויין בעיר, עם המחיר על המדף. אפשר לכתוב גם כמה מילים, למשל ״ירדן קברנה״ או ״רוזה כשר״.</p>}
+                <ul className="grid max-h-96 gap-1 overflow-y-auto overscroll-contain pe-1">
+                  {hits.total > 0 && <li className="px-2 text-xs text-mist"><span className="num">{hits.total}</span> יינות{hits.total > hits.wines.length ? `, מוצגים ${hits.wines.length} הראשונים` : ''}</li>}
                   {hits.wines.map(({ w, x }) => (
-                    <li key={x.en}>
+                    <li key={w.name + '|' + x.name}>
                       <button type="button" onClick={() => { choose(w, x); setQ('') }} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-start hover:bg-white/[0.06]">
-                        <BottleImage wine={catalogWine(w, x, vintage)} className="h-16 shrink-0" />
-                        <span className="min-w-0 flex-1"><span className="block truncate">{x.name}</span><span className="block truncate text-xs text-mist">{w.name} · {TYPE_LABEL[x.type]} · {x.varietal}</span></span>
+                        <BottleImage wine={catalogWine(w, x, x.vintage ?? vintage)} className="h-16 shrink-0" />
+                        <span className="min-w-0 flex-1"><span className="block truncate">{x.name}</span><span className="block truncate text-xs text-mist">{w.name} · {TYPE_LABEL[x.type]}{x.varietal ? ` · ${x.varietal}` : ''}{x.kosher ? ' · כשר' : ''}</span></span>
+                        {shelfLine(x) && <span className="num shrink-0 text-xs text-mist">{shelfLine(x)}</span>}
                       </button>
                     </li>
                   ))}
@@ -216,13 +251,14 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
                     </li>
                   ))}
                   {hits.wines.length + webPreviews.length > 0 && hits.wineries.length > 0 && <li className="px-2 pt-2 text-xs text-mist">יקבים</li>}
+                  {!q.trim() && <li className="px-2 pt-1 text-xs text-mist">יקבים גדולים</li>}
                   {hits.wineries.map(w => (
-                    <li key={w.en}>
-                      <button type="button" onClick={() => { setWinery(w); setPick(null); setQ('') }} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-start hover:bg-white/[0.06]">
+                    <li key={w.name}>
+                      <button type="button" onClick={() => { setWinery(w); setPick(null); setQ(''); setMore(false) }} className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-start hover:bg-white/[0.06]">
                         <span className="flex h-14 shrink-0 items-end -space-x-2.5" aria-hidden>
-                          {w.wines.slice(0, 3).map(x => <BottleImage key={x.en} wine={catalogWine(w, x, vintage)} className="h-14" />)}
+                          {w.wines.slice(0, 3).map(x => <BottleImage key={x.name} wine={catalogWine(w, x, vintage)} className="h-14" />)}
                         </span>
-                        <span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="block truncate text-xs text-mist">{w.region} · {w.country}</span></span>
+                        <span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="block truncate text-xs text-mist">{[w.region, w.country].filter(Boolean).join(' · ')}</span></span>
                         <span className="num shrink-0 text-xs text-mist">{w.wines.length} יינות ←</span>
                       </button>
                     </li>
@@ -234,17 +270,19 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
               <>
                 <button type="button" onClick={() => { setWinery(null); setPick(null) }} className="flex min-h-10 items-center gap-2 text-sm text-mist hover:text-alabaster">→ <span className="text-alabaster">{winery.name}</span> · כל היקבים</button>
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {winery.wines.map(x => (
-                    <li key={x.en}>
-                      <button type="button" onClick={() => setPick(x)} aria-pressed={pick === x}
+                  {winery.wines.slice(0, more ? undefined : 24).map(x => (
+                    <li key={x.name}>
+                      <button type="button" onClick={() => { setPick(x); if (x.vintage) setVintage(x.vintage) }} aria-pressed={pick === x}
                         className={`flex h-full w-full flex-col items-center gap-1 rounded-xl border px-2 pt-3 pb-2.5 text-center transition ${pick === x ? 'border-gold/70 bg-gold/10' : 'border-white/10 hover:border-white/25'}`}>
                         <BottleImage wine={catalogWine(winery, x, vintage)} className="h-24" />
                         <span className="block text-sm leading-tight">{x.name}</span>
-                        <span className="block text-xs text-mist">{TYPE_LABEL[x.type]} · {x.varietal}</span>
+                        <span className="block text-xs text-mist">{TYPE_LABEL[x.type]}{x.varietal ? ` · ${x.varietal}` : ''}{x.kosher ? ' · כשר' : ''}</span>
+                        {shelfLine(x) && <span className="num block text-xs text-gold-2/80">{shelfLine(x)}</span>}
                       </button>
                     </li>
                   ))}
                 </ul>
+                {!more && winery.wines.length > 24 && <button type="button" onClick={() => setMore(true)} className="min-h-10 rounded-full border border-white/10 text-sm text-mist hover:text-alabaster">עוד {winery.wines.length - 24} יינות של {winery.name}</button>}
               </>
             )}
           </motion.div>
@@ -252,7 +290,7 @@ export function ManualEntry({ onChange }: { onChange: (w: Wine | null) => void }
           <motion.div key="custom" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="grid grid-cols-2 gap-3">
             <label className="col-span-2 grid gap-1 text-xs text-mist">שם היין *<input id="m-name" className="field" value={f.name} onChange={set('name')} placeholder="למשל: בלנד אדום, חבית 7" /></label>
             <label className="grid gap-1 text-xs text-mist">יקב<input id="m-winery" list="m-wineries" className="field" value={f.winery} onChange={set('winery')} placeholder="יקב משפחתי" /></label>
-            <datalist id="m-wineries">{WINERIES.map(w => <option key={w.en} value={w.name} />)}</datalist>
+            <datalist id="m-wineries">{WINERIES.map(w => <option key={w.name} value={w.name} />)}</datalist>
             <label className="grid gap-1 text-xs text-mist">סוג<select id="m-type" className="field" value={f.type} onChange={set('type')}>{(Object.keys(TYPE_LABEL) as WineType[]).map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></label>
             <label className="grid gap-1 text-xs text-mist">זן<input id="m-varietal" className="field" value={f.varietal} onChange={set('varietal')} placeholder="מרסלאן" /></label>
             <label className="grid gap-1 text-xs text-mist">אזור<input id="m-region" className="field" value={f.region} onChange={set('region')} placeholder="גליל עליון" /></label>

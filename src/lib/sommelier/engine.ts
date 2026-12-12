@@ -9,14 +9,23 @@ import { STATUS, TYPE_LABEL, YEAR, ils, palate, status } from '../logic'
 import { WINERIES } from '../../data/catalog'
 import { MARKET } from '../../data/winesData'
 import { catalogWine } from '../compose'
-import { ACID, BODY, COUNTRIES, DISHES, GRAPES, REGIONS, TANNIN, TOPICS, TYPE_WORDS, type Dish, type Grape, type Region, type Topic } from './kb'
+import { ACID, BODY, COUNTRIES, DISHES, DRY_WORDS, GRAPES, KOSHER_WORDS, REGIONS, SWEET_WORDS, TANNIN, TOPICS, TYPE_WORDS, WINERY_AREA, type Dish, type Grape, type Region, type Topic } from './kb'
 import { grapesOf } from './profile'
 import { anyOf, decantText, has, list, longest, norm, pick, tokens } from './text'
 
 /** One bottle in the cellar, with where it stands. */
 export interface Entry { uid: string; w: Wine; fridge: string; where: string; tray: boolean }
 
-export interface Filters { type?: WineType; max?: number; min?: number; cheap?: boolean; special?: boolean; country?: string; grape?: string }
+export interface Filters {
+  type?: WineType; max?: number; min?: number; cheap?: boolean; special?: boolean; country?: string; grape?: string
+  /** off-dry or sweeter / dry only */
+  sweet?: boolean; dry?: boolean
+  kosher?: boolean
+  /** a wine region, by its Hebrew name in REGIONS ("רמת הגולן") */
+  area?: string
+  /** a winery, by its catalogue name */
+  winery?: string
+}
 
 type Intent = 'pair' | 'pick' | 'occasion' | 'buy' | 'soon' | 'wait' | 'peak' | 'wine' | 'where' | 'grape' | 'compare' | 'region' | 'topic'
   | 'count' | 'value' | 'oldest' | 'youngest' | 'pricey' | 'cheapest' | 'missing' | 'palate' | 'greet' | 'thanks' | 'help' | 'why' | 'unknown'
@@ -97,13 +106,23 @@ function filtersOf(t: string): Filters {
     if (min) f.min = +min[1]
     if (!max && !min && bare) f.max = +bare[1]
   }
+  if (anyOf(t, ['לא מתוק', 'בלי מתיקות', 'not sweet'])) f.dry = true
+  else if (anyOf(t, SWEET_WORDS)) f.sweet = true
+  else if (anyOf(t, DRY_WORDS)) f.dry = true
+  if (anyOf(t, KOSHER_WORDS) && !anyOf(t, ['לא כשר', 'לא משנה כשר'])) f.kosher = true
+  const rg = REGIONS.find(r => anyOf(t, r.names))
+  if (rg) f.area = rg.he
+  const wy = wineryIn(t)
+  if (wy) f.winery = wy
   if (anyOf(t, W.cheap)) f.cheap = true
   if (anyOf(t, ['מיוחד', 'יוקרתי', 'הכי טוב', 'מרשים', 'נדיר', 'special'])) f.special = true
   for (const c of COUNTRIES) if (anyOf(t, c.words)) { f.country = c.he; break }
   return f
 }
 
-function dishIn(t: string): Dish | null {
+function dishIn(t0: string): Dish | null {
+  // "dessert wine" and "rosé" name a wine, not a dish
+  const t = t0.replace(/(^| )(יין|יינות) (קינוח|מתוק)/g, ' ')
   let best: Dish | null = null, score = 0
   for (const d of DISHES) {
     const w = longest(t, d.words)
@@ -132,7 +151,31 @@ const topicIn = (t: string): Topic | null => {
 }
 const occasionIn = (t: string) => OCCASIONS.find(o => anyOf(t, o.words)) ?? null
 
-const STOP = new Set(['יין', 'יינות', 'יקב', 'יקבי', 'wine', 'winery', 'wines', 'the', 'de', 'du', 'la', 'le', 'di', 'del', 'des', 'chateau', 'שאטו', 'domaine', 'דומיין', 'רזרב', 'reserve', 'riserva', 'אדום', 'לבן', 'red', 'white', 'rose', 'רוזה', 'כרמי', 'כרם', 'vineyards', 'vineyard', 'estate', 'grand', 'גראן', 'גרנד', 'special', 'ספשל', 'limited', 'edition', 'אדישן', 'cru', 'קרו', 'and', 'בקבוק', 'יקבים', 'brut', 'ברוט', 'cuvee', 'קוביה', 'dr', 'פרמייה', 'premier'])
+const coreOf = (s: string) => norm(s).replace(/^(יקבי|יקב) /, '')
+// winery names that are also everyday words or places: only with "יקב" in front
+const COMMON = new Set(['מדבר', 'גבעות', 'אדיר', 'סגל', 'מטר', 'ירושלים', 'כרמל', 'תבור', 'שילה', 'בזלת', 'צובה', 'מוני', 'טורא', 'תניא', 'כישור', 'עגור', 'להט', 'אמפורה', 'דדה', 'זיו', 'יער', 'בת שלמה', 'ספר', 'גליל', 'גולן', 'נגב'].map(norm))
+const BRANDS: Record<string, string> = { 'ירדן': 'יקבי רמת הגולן', 'גמלא': 'יקבי רמת הגולן', 'yarden': 'יקבי רמת הגולן', 'gamla': 'יקבי רמת הגולן' }
+const AREA_WORDS = new Set(REGIONS.flatMap(r => r.names.map(norm)))
+let WY: { core: string; name: string }[] | null = null
+/** A winery the question names: "something from Recanati", "יקב טפרברג". */
+function wineryIn(t: string): string | undefined {
+  for (const [b, n] of Object.entries(BRANDS)) if (has(t, b)) return n
+  WY ??= WINERIES.map(w => ({ core: coreOf(w.name), name: w.name })).filter(w => w.core.length >= 3).sort((a, b) => b.core.length - a.core.length)
+  for (const w of WY) {
+    if (has(t, 'יקב ' + w.core) || has(t, 'יקבי ' + w.core)) return w.name
+    if (w.core.length >= 4 && !COMMON.has(w.core) && !AREA_WORDS.has(w.core) && has(t, w.core)) return w.name
+  }
+}
+
+/** Is the wine from that region? The stores rarely say, so Israeli wineries are placed by where they grow. */
+function inArea(w: Wine, area: string): boolean {
+  const r = REGIONS.find(x => x.he === area)
+  if (!r) return false
+  const where = norm(`${w.region} ${WINERY_AREA[coreOf(w.winery)] ?? ''}`)
+  return [r.he, ...r.names].some(n => where.includes(norm(n)))
+}
+
+const STOP = new Set([...REGIONS.flatMap(r => r.names.flatMap(n => norm(n).split(' '))), 'הרי', 'רמת', 'עמק', 'יין', 'יינות', 'יקב', 'יקבי', 'wine', 'winery', 'wines', 'the', 'de', 'du', 'la', 'le', 'di', 'del', 'des', 'chateau', 'שאטו', 'domaine', 'דומיין', 'רזרב', 'reserve', 'riserva', 'אדום', 'לבן', 'red', 'white', 'rose', 'רוזה', 'כרמי', 'כרם', 'vineyards', 'vineyard', 'estate', 'grand', 'גראן', 'גרנד', 'special', 'ספשל', 'limited', 'edition', 'אדישן', 'cru', 'קרו', 'and', 'בקבוק', 'יקבים', 'brut', 'ברוט', 'cuvee', 'קוביה', 'dr', 'פרמייה', 'premier'])
 const GRAPE_TOKENS = new Set(GRAPES.flatMap(g => g.names.flatMap(n => norm(n).split(' '))))
 
 /** Bottles of the cellar the question names, best match first. */
@@ -190,6 +233,11 @@ function fitFilters(w: Wine, f: Filters): boolean {
   if (f.min && w.price < f.min) return false
   if (f.country && w.country !== f.country) return false
   if (f.grape && !grapesOf(w).some(g => g.id === f.grape)) return false
+  if (f.sweet && w.sweetness < 2 && w.type !== 'dessert') return false
+  if (f.dry && w.sweetness >= 3) return false
+  if (f.kosher && !w.kosher) return false
+  if (f.area && !inArea(w, f.area)) return false
+  if (f.winery && coreOf(w.winery) !== coreOf(f.winery)) return false
   return true
 }
 
@@ -248,11 +296,62 @@ function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f: Fil
     if (prof) s -= Math.sqrt([w.body, w.tannin, w.acidity, w.sweetness, w.oak].reduce((a, v, i) => a + (v - prof.ideal[i]) ** 2, 0)) * 6
     if (max) s += (w.price / max) * 10 // within the budget, more is usually better
     if (f.special) s += Math.min(25, w.price / 40)
+    if (f.sweet) s += w.sweetness * 4
+    // "a cabernet" is a cabernet first, not a blend with a little of it
+    if (f.grape) { const gs = grapesOf(w); s += gs[0]?.id === f.grape ? (gs.length === 1 ? 18 : 10) : 0 }
     if (w.country === 'ישראל') s += 3
+    if (w.market && !w.market.estimate) s += 2 // on a shelf right now
     return { w, s }
   }).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.w)
 }
-const buyLine = (ws: Wine[]) => ws.map(w => `• ${w.winery && !w.name.includes(w.winery.replace(/^יקבי? /, '')) ? w.winery + ', ' : ''}${w.name} · ${ils(w.price)}`).join('\n')
+const buyLine = (ws: Wine[]) => ws.map(w => `• ${w.winery && !w.name.includes(w.winery.replace(/^יקבי? /, '')) ? w.winery + ', ' : ''}${w.name} · ${ils(w.price)}${w.market && !w.market.estimate ? ` ב${w.market.store}` : ''}`).join('\n')
+
+const TYPE_NOUN: Record<WineType, string> = { red: 'יין אדום', white: 'יין לבן', rose: 'רוזה', sparkling: 'מבעבע', dessert: 'יין קינוח' }
+const ADJ: Record<string, [string, string]> = { 'ישראל': ['ישראלי', 'ישראלי'], 'צרפת': ['צרפתי', 'צרפתי'], 'איטליה': ['איטלקי', 'איטלקי'], 'ספרד': ['ספרדי', 'ספרדי'], 'פורטוגל': ['פורטוגלי', 'פורטוגלי'], 'גרמניה': ['גרמני', 'גרמני'] }
+/** "רוזה ישראלי, חצי יבש או מתוק, מרמת הגולן, עד ₪120, לדג" */
+function describe(f: Filters, d?: Dish | null): string {
+  const noun = f.type ? TYPE_NOUN[f.type] : f.grape ? GRAPES.find(g => g.id === f.grape)!.he : 'יין'
+  const head = [noun, f.country && !f.area ? ADJ[f.country]?.[0] ?? `מ${f.country}` : '', f.kosher ? 'כשר' : '', f.dry ? 'יבש' : '',
+    f.winery ? `של ${f.winery.replace(/^(יקבי|יקב) /, '')}` : ''].filter(Boolean).join(' ')
+  const parts = [head]
+  if (f.grape && f.type) parts.push(`מ${GRAPES.find(g => g.id === f.grape)!.he}`)
+  if (f.sweet) parts.push(f.type === 'dessert' ? 'מתוק' : 'חצי יבש או מתוק')
+  if (f.area) parts.push(`מ${f.area}`)
+  const price = f.min && f.max ? `בין ${ils(f.min)} ל־${ils(f.max)}` : f.max ? `עד ${ils(f.max)}` : f.min ? `מעל ${ils(f.min)}` : ''
+  return parts.join(', ') + (price ? ' ' + price : '') + (d ? `, ל${d.label}` : '')
+}
+const DROP_LABEL: Partial<Record<keyof Filters, string>> = { sweet: 'המתיקות', dry: 'היובש', area: 'האזור', winery: 'היקב', grape: 'הזן', kosher: 'הכשרות', country: 'המדינה', min: 'המחיר המינימלי', max: 'התקציב' }
+
+/** What to buy, from the stores' shelves: everything asked for, or the nearest thing and what had to give. */
+function buyAnswer(inp: Input, f: Filters, d: Dish | null, occ: string | null, opts: { gift?: boolean; intro?: string; prev?: Ctx } = {}): Answer {
+  let ff: Filters = { ...f }
+  const dropped: string[] = []
+  let buy = buyFor(inp.cellar, inp.journal, inp.wine, ff, d, occ)
+  for (const k of ['sweet', 'dry', 'area', 'winery', 'grape', 'kosher', 'country', 'min', 'max'] as (keyof Filters)[]) {
+    if (buy.length) break
+    if (ff[k] === undefined) continue
+    dropped.push(DROP_LABEL[k]!)
+    ff = { ...ff }; delete ff[k]
+    buy = buyFor(inp.cellar, inp.journal, inp.wine, ff, d, occ)
+  }
+  const ctx: Ctx = { intent: 'buy', filters: f, dish: d?.id, occasion: occ ?? undefined, shown: [] }
+  const what = describe(f, d)
+  if (!buy.length) return out(`לא מצאתי ${what}, גם אחרי שהרחבתי את החיפוש. אפשר לנסות בלי אחד התנאים.`, ctx, [], ['מה לקנות עד 150 ₪?'])
+  const ack = opts.prev && /^(התכוונתי|לא, |לא |רגע)/.test(norm(inp.q)) ? 'הבנתי. ' : ''
+  const head = ack + (opts.intro ?? (dropped.length
+    ? `אין במדפים ${what}. הכי קרוב, בלי ${list(dropped)}:`
+    : `${opts.gift ? 'למתנה' : pick(['לקנייה', 'מהמדפים', 'הייתי קונה'])}: ${what}.`))
+  const tip = !d ? '' : !f.type || f.type === d.types[0] ? `\n\n${d.tip}.`
+    : d.types.includes(f.type) ? `\n\n${TYPE_NOUN[f.type]} ${f.type === 'sparkling' ? 'יבש' : 'יבש ורענן'} מסתדר יפה עם ${d.label}${f.sweet && d.p !== 'dessert' && !(d.spice ?? 0) ? ', ועדיף בלי מתיקות' : ''}.` : ''
+  // the journal note once per conversation, and only where oak and tannin mean something
+  const why = opts.prev?.intent === 'buy' || (f.type && !['red', 'white'].includes(f.type)) ? '' : journalNote(inp)
+  const follow = [
+    !f.max ? 'ומשהו עד 100 ₪?' : 'ומשהו מיוחד יותר?',
+    !f.kosher ? 'ורק כשר?' : !f.type || f.type === 'red' ? 'ומשהו לבן?' : 'ומשהו אדום?',
+    !d ? 'ואם זה לדג?' : 'מה יש לי במקרר שמתאים?',
+  ]
+  return out(`${head}\n${buyLine(buy)}${tip}${why ? '\n\n' + why : ''}`, ctx, [], follow, buy)
+}
 
 /* ── answers ──────────────────────────────────────────────────────── */
 
@@ -287,7 +386,6 @@ function recommend(inp: Input, _t: string, f: Filters, d: Dish | null, occIn: st
     return { w, s, why }
   }).sort((a, b) => b.s - a.s)
 
-  const fl = f.type ? TYPE_LABEL[f.type] : ''
   const ol = OCCASIONS.find(o => o.id === (occIn ?? occ))?.label
   const head = d ? `ל${d.label}: ${d.tip}.` : ol ? pick([`${ol}? יש לי בדיוק את הבקבוק.`, `ל${ol} הייתי הולך על משהו כזה.`]) : ''
   const good = scored.filter(x => x.s >= (d ? 30 : 0))
@@ -302,9 +400,10 @@ function recommend(inp: Input, _t: string, f: Filters, d: Dish | null, occIn: st
     const buy = buyFor(cellar, inp.journal, inp.wine, f, d, occ)
     const near = scored[0]
     const miss = !pool.length
-      ? (exclude.length ? 'אלה כל האפשרויות שיש במקרר כרגע.' : `אין לך כרגע${fl ? ' יין ' + fl : ''}${f.max ? ` עד ${ils(f.max)}` : ''}${f.country ? ` מ${f.country}` : ''} במקרר.`)
+      ? (exclude.length ? 'אלה כל האפשרויות שיש במקרר כרגע.' : `אין לך כרגע במקרר ${describe(f)}.`)
       : `במקרר אין כרגע יין שמתאים באמת${d ? ` ל${d.label}` : ''}. הכי קרוב: ${B(near.w)}.`
-    const want = d ? `\n\nלקנייה הבאה הייתי מחפש ${list(d.grapes.slice(0, 3).map(id => GRAPES.find(g => g.id === id)!.he))}. למשל:\n${buyLine(buy)}` : buy.length ? `\n\nמה שהייתי מביא:\n${buyLine(buy)}` : ''
+    const grapes = d && (!f.type || f.type === d.types[0]) ? ` (${list(d.grapes.slice(0, 3).map(id => GRAPES.find(g => g.id === id)!.he))} יעבדו הכי טוב)` : ''
+    const want = buy.length ? `\n\nלקנייה: ${describe(f, d)}${grapes}. למשל:\n${buyLine(buy)}` : ''
     return out([head, miss].filter(Boolean).join('\n\n') + want, { ...ctx, shown: near ? [near.w.id] : [] }, near ? [near.w.id] : [], ['ומשהו אדום?', 'מה כדאי לשתות השנה?'], buy)
   }
 
@@ -468,11 +567,11 @@ function stats(inp: Input, kind: Intent, f: Filters): Answer {
 }
 
 const HELP = `אני יודע לענות על דברים כאלה:
-• מה לפתוח לארוחה: ״מה מתאים לשווארמה?״
+• מה לפתוח לארוחה: ״מה מתאים לסטייק?״, ״ואם זה דג?״
 • מה לשתות בקרוב ומה לשמור: ״מה כדאי לשתות השנה?״
 • כל בקבוק במרתף: מתי לפתוח, באיזו טמפרטורה, עם מה
 • זנים, אזורים ומונחים: ״מה ההבדל בין מרלו לקברנה?״, ״מה זה טאנינים?״
-• מה לקנות ובאיזה תקציב: ״מה לקנות עד 150 ₪?״
+• מה לקנות, מכל המדפים של בנא משקאות ויין בעיר: ״רוזה ישראלי חצי יבש עד 100 ₪״, ״קברנה כשר מהגולן״
 • המרתף שלך: ״כמה שווה המרתף?״, ״מה חסר לי?״`
 
 /* ── the conversation ─────────────────────────────────────────────── */
@@ -511,10 +610,19 @@ export function ask(inp: Input): Answer {
     if (w) return out(`${B(w)}: ${[`גוף ${BODY[w.body]}`, w.type === 'red' ? TANNIN[w.tannin] : ACID[w.acidity]].join(', ')}. ${statusLine(w)}`, { ...prev, wineId: w.id }, [w.id], ['באיזו טמפרטורה להגיש?'])
   }
 
+  if (anyOf(t, W.why) && words.length <= 4 && !d && !gr.length && !tp && prev.intent && ['buy', 'pair', 'pick', 'occasion'].includes(prev.intent)) {
+    const dish = prev.dish ? DISHES.find(x => x.id === prev.dish) : null
+    return out(`בחרתי לפי מה שביקשת: ${describe(prev.filters, dish)}.${dish ? ` ${dish.tip}.` : ''} מבין כל מה שעונה על זה, העדפתי ${prev.filters.max ? 'את מה שנותן הכי הרבה בתקציב' : 'את מה שהכי מתאים לסגנון'}${inp.journal.length >= 2 ? ' ולמה שאהבת ביומן הטעימות' : ''}.`, prev, [], ['ומשהו זול יותר?', 'ומשהו מיוחד יותר?'])
+  }
+
   // grape against grape
   if (gr.length >= 2 && (anyOf(t, W.compare) || has(t, 'או'))) return compare(gr[0], gr[1])
 
-  // a bottle of the cellar, by name
+  // a bottle of the cellar, by name (unless they want to buy from that winery)
+  const shopping = anyOf(t, W.buy) || anyOf(t, W.gift)
+  if (named.length > 1 && anyOf(t, W.where) && !shopping)
+    return out(named.slice(0, 4).map(w => `${B(w)}: ${list(whereOf(inp.cellar, w.id))}`).join('\n'), { ...prev, intent: 'where', shown: named.map(w => w.id), wineId: named[0].id }, named.map(w => w.id), ['באיזו טמפרטורה להגיש?'])
+  if (shopping) named.length = 0
   if (named.length === 1 && !d) return aboutWine(inp, named[0], t)
   if (named.length > 1 && !d && !reco) return out(`יש לך כמה כאלה: ${list(named.slice(0, 4).map(B))}. על איזה מהם?`, { ...prev, shown: named.map(w => w.id) }, named.map(w => w.id), named.slice(0, 3).map(w => `ספר לי על ${w.name}${named.filter(x => x.name === w.name).length > 1 ? ' ' + w.vintage : ''}`))
 
@@ -535,16 +643,34 @@ export function ask(inp: Input): Answer {
   if (anyOf(t, W.youngest)) return stats(inp, 'youngest', f)
   if (anyOf(t, W.count) && !d) return stats(inp, 'count', f)
 
+  // a follow-up to the last recommendation: "and if it's fish?", "something from the Golan", "I meant a rosé"
+  const asksInfo = info && (!!tp || !!rg && !reco || gr.length > 0 && !reco)
+  const explicit = asksInfo || anyOf(t, W.soon) || anyOf(t, W.peak) || anyOf(t, W.count) || anyOf(t, W.value) || anyOf(t, W.palate) || anyOf(t, W.missing) || named.length > 0
+  const follows = !!prev.intent && ['pair', 'pick', 'occasion', 'buy'].includes(prev.intent) && !explicit &&
+    (/^(ו|אז |אם |אולי |דווקא |התכוונתי|רגע|לא |עדיף |יותר |פחות |בלי |רק |גם )/.test(t) || words.length <= 5)
+  const buyWords = anyOf(t, W.buy) || (anyOf(t, W.gift) && !reco)
+  if (follows) {
+    const nf: Filters = { ...prev.filters, ...f }
+    if (f.type) { delete nf.grape; if (!f.sweet && f.type !== prev.filters.type) delete nf.sweet }
+    if (gr[0]) nf.grape = gr[0].id
+    if (f.sweet) delete nf.dry
+    if (f.dry) delete nf.sweet
+    if (f.area || f.winery) { if (f.area) delete nf.winery; else delete nf.area }
+    if (f.cheap) { const shown = prev.shown.map(id => all.find(w => w.id === id)?.price ?? 0).filter(Boolean); if (shown.length) nf.max = Math.max(60, Math.round(Math.min(...shown) * 0.8)); delete nf.special }
+    if (f.special) { delete nf.cheap; if (!f.max) delete nf.max }
+    const dish = d ?? (prev.dish ? DISHES.find(x => x.id === prev.dish) ?? null : null)
+    const occ = oc?.id ?? prev.occasion ?? null
+    const intent: Intent = buyWords ? 'buy' : mine ? 'pair' : prev.intent!
+    if (intent === 'buy') return buyAnswer(inp, nf, dish, occ, { prev })
+    return recommend(inp, t, nf, dish, occ, dish ? 'pair' : intent, more ? prev.shown : [])
+  }
+
   // buying
-  const buying = anyOf(t, W.buy) || (anyOf(t, W.gift) && !reco)
-  if (buying) {
+  if (buyWords) {
     const occ = anyOf(t, W.gift) ? 'impress' : oc?.id ?? null
-    const ff = { ...f, ...(gr[0] ? { grape: gr[0].id } : {}) }
-    const buy = buyFor(inp.cellar, inp.journal, inp.wine, ff, d, occ)
-    const scope = [ff.type ? TYPE_LABEL[ff.type] : '', gr[0] ? `מ${gr[0].he}` : '', ff.country ? `מ${ff.country}` : '', d ? `ל${d.label}` : '', ff.max ? `עד ${ils(ff.max)}` : ''].filter(Boolean).join(' ')
-    if (!buy.length) return out(`לא מצאתי ברשימה שלי יין ${scope}. אפשר להרחיב את התקציב או לוותר על אחד התנאים.`, { intent: 'buy', filters: ff, shown: [] }, [], ['מה לקנות עד 200 ₪?'])
-    const why = journalNote(inp)
-    return out(`${anyOf(t, W.gift) ? 'למתנה הייתי מביא' : 'מה שהייתי מביא'}${scope ? ' ' + scope : ''}:\n${buyLine(buy)}${why ? '\n\n' + why : ''}${d ? `\n\n${d.tip}.` : ''}`, { intent: 'buy', filters: ff, dish: d?.id, shown: [] }, [], [ff.max && ff.max > 100 ? 'ומשהו עד 100 ₪?' : 'ומשהו מיוחד יותר?', ff.type !== 'white' ? 'ומשהו לבן?' : 'ומשהו אדום?'], buy)
+    const gift = anyOf(t, W.gift)
+    const range = gift && !f.max && !f.cheap ? { min: f.min ?? 120, max: f.special || anyOf(t, ['מבין ביין', 'מבינים ביין', 'אספן']) ? 450 : 300 } : {}
+    return buyAnswer(inp, { ...f, ...range, ...(gr[0] ? { grape: gr[0].id } : {}) }, d, occ, { gift })
   }
 
   // a word of the trade, asked about ("how do I store wine?", "what are tannins?")
@@ -563,14 +689,10 @@ export function ask(inp: Input): Answer {
   // food
   if (d) return recommend(inp, t, { ...f, ...(gr[0] ? { grape: gr[0].id } : {}) }, d, oc?.id ?? null, 'pair', [])
 
-  // "and what about a Pinot?" after a recommendation
-  if (gr.length && !info && words.length <= 5 && prev.intent && ['pair', 'pick', 'occasion'].includes(prev.intent))
-    return recommend(inp, t, { ...f, grape: gr[0].id }, prev.dish ? DISHES.find(x => x.id === prev.dish) ?? null : null, prev.occasion ?? null, prev.intent as Intent, [])
-
   // grape and region knowledge (unless they are asking to open one)
   if (gr.length && !(reco && !info)) return aboutGrape(inp, gr[0])
   if (gr.length) return recommend(inp, t, { ...f, grape: gr[0].id }, null, oc?.id ?? null, 'pick', [])
-  if (rg && (info || !reco)) return aboutRegion(inp, rg)
+  if (rg && (info || !reco) && !f.type && !f.sweet && !f.kosher) return aboutRegion(inp, rg)
 
   // which of my bottles need a decanter?
   if (tp?.id === 'decant' && mine) {
@@ -584,24 +706,9 @@ export function ask(inp: Input): Answer {
   // an occasion, or just "what should I open?"
   if (oc) return recommend(inp, t, f, null, oc.id, 'occasion', [])
 
-  // a follow-up that only changes the filters: "and something white?", "cheaper", "another one"
-  const onlyFilters = words.length <= 6 && (Object.keys(f).length || more) && prev.intent && ['pair', 'pick', 'occasion', 'buy', 'soon', 'peak', 'wait'].includes(prev.intent)
-  if (onlyFilters) {
-    const nf: Filters = { ...prev.filters, ...f }
-    if (f.type) delete nf.grape
-    if (f.cheap) { nf.max = Math.max(60, Math.round(Math.min(...prev.shown.map(id => all.find(w => w.id === id)?.price ?? 999)) * 0.8)); delete nf.special }
-    if (f.special) delete nf.cheap
-    const dish = prev.dish ? DISHES.find(x => x.id === prev.dish) ?? null : null
-    if (prev.intent === 'buy') {
-      const buy = buyFor(inp.cellar, inp.journal, inp.wine, nf, dish, prev.occasion ?? null)
-      return out(buy.length ? `אז אולי:\n${buyLine(buy)}` : 'לא מצאתי משהו כזה ברשימה שלי.', { ...prev, filters: nf }, [], ['ומשהו אדום?', 'מה לפתוח הערב?'], buy)
-    }
-    if (prev.intent === 'soon' || prev.intent === 'peak' || prev.intent === 'wait') return soonList(inp, prev.intent)
-    return recommend(inp, t, nf, dish, prev.occasion ?? null, prev.intent as Intent, more ? prev.shown : [])
-  }
-
   if (reco || anyOf(t, ['הערב', 'היום', 'עכשיו', 'tonight'])) return recommend(inp, t, f, null, null, 'pick', [])
-  if (Object.keys(f).length && f.type) return stats(inp, 'count', f)
+  // just a description: "kosher rosé up to 80", "a sweet white from the Golan"
+  if (Object.keys(f).length) return anyOf(t, ['כמה', 'יש לי', 'מה יש']) && f.type ? stats(inp, 'count', f) : recommend(inp, t, f, null, null, 'pick', [])
 
   return out(`לא בטוח שהבנתי. ${HELP}`, prev, [], ['מה לפתוח הערב?', 'מה כדאי לשתות השנה?', 'מה זה טאנינים?'], [], false)
 }

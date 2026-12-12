@@ -9,7 +9,7 @@ import { useUi } from '../lib/ui'
 import { ask, newCtx, type Ctx, type Entry } from '../lib/sommelier/engine'
 import { BottleImage } from './BottleImage'
 
-const ASK = ['מה לפתוח הערב?', 'מה מתאים לשווארמה?', 'מה כדאי לשתות השנה?', 'מה לקנות עד 150 ₪?', 'כמה שווה המרתף שלי?', 'מה ההבדל בין מרלו לקברנה?']
+const ASK = ['מה לפתוח הערב?', 'מה מתאים לסטייק?', 'רוזה ישראלי עד 100 ₪', 'מה כדאי לשתות השנה?', 'מתנה לחבר שמבין ביין', 'מה ההבדל בין מרלו לקברנה?']
 
 /** Alex's monogram: a gold seal with an italic A. */
 export function AlexSeal({ size = 48 }: { size?: number }) {
@@ -173,11 +173,12 @@ export function AlexCard() {
                 {t.buy?.length ? (
                   <div className="mt-3 grid gap-1.5">
                     {t.buy.map(w => (
-                      <div key={w.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 py-1.5 ps-2 pe-3">
+                      <a key={w.id} href={w.market?.url || undefined} target="_blank" rel="noreferrer"
+                        className={`flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 py-1.5 ps-2 pe-3 ${w.market?.url ? 'transition hover:border-gold/40 active:scale-[0.99]' : 'pointer-events-none'}`}>
                         <BottleImage wine={w} className="h-10 w-auto shrink-0" />
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{w.name}</span><span className="block truncate text-xs text-mist">{[w.winery, w.region].filter(Boolean).join(' · ')}</span></span>
-                        <span className="num shrink-0 text-sm text-gold-2">{ils(w.price)}</span>
-                      </div>
+                        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{w.name}</span><span className="block truncate text-xs text-mist">{[w.winery, w.region, w.kosher ? 'כשר' : ''].filter(Boolean).join(' · ')}</span></span>
+                        <span className="shrink-0 text-end"><span className="num block text-sm text-gold-2">{ils(w.price)}</span>{w.market && !w.market.estimate && <span className="block text-[11px] text-mist">{w.market.store} ↗</span>}</span>
+                      </a>
                     ))}
                   </div>
                 ) : null}

@@ -1,11 +1,22 @@
 import type { WineType } from '../lib/types'
+import SHOPS from './shops.json'
+import { WINERY_AREA } from '../lib/sommelier/kb'
 
 /*
  * Wineries and their wines, for picking instead of typing.
  * Each wine carries what's needed to build a full card; drinking windows are
  * estimated from the type and the vintage you choose.
  */
-export interface CatalogWine { name: string; en: string; varietal: string; type: WineType; price?: number }
+/** A store's listing: product id and shelf price (₪). */
+export type Listing = [id: number, price: number]
+export interface CatalogWine {
+  name: string; en: string; varietal: string; type: WineType; price?: number
+  /** where it differs from its winery's */
+  region?: string; country?: string
+  kosher?: boolean; sweetness?: number; vintage?: number
+  /** on the shelves of Bana Mashkaot (b) and Yayin BaIr (w) */
+  shops?: { b?: Listing; w?: Listing }
+}
 export interface Winery { name: string; en: string; region: string; country: string; wines: CatalogWine[] }
 
 const r = (name: string, en: string, varietal: string, price?: number): CatalogWine => ({ name, en, varietal, type: 'red', price })
@@ -74,6 +85,52 @@ export const WINERIES: Winery[] = [
   { name: 'Vietti', en: 'Vietti', region: 'פיימונטה', country: 'איטליה', wines: [
     r('בארולו קסטיליונה', 'Barolo Castiglione', 'נביולו', 320), r('ברברה ד׳אסטי', 'Barbera d\'Asti Tre Vigne', 'ברברה', 120) ] },
 ]
+
+/* ── the stores' shelves ─────────────────────────────────────────────
+ * Every wine on Bana Mashkaot and Yayin BaIr (wine-direct.co.il), read from their
+ * public product lists: names, wineries, grapes, type, origin, kosher and price.
+ * Built by the catalogue script; see SHOPS.at for when.
+ */
+export const SHOP_NAMES = { b: 'בנא משקאות', w: 'יין בעיר' } as const
+export const SHOP_HOSTS = { b: 'https://www.banamashkaot.co.il', w: 'https://wine-direct.co.il' } as const
+export const SHOPS_AT: string = SHOPS.at
+export const shopUrl = (s: 'b' | 'w', id: number) => `${SHOP_HOSTS[s]}/?p=${id}`
+
+const TYPES: Record<string, WineType> = { r: 'red', w: 'white', o: 'rose', s: 'sparkling', d: 'dessert' }
+const key = (s: string) => s.toLowerCase().replace(/[׳״'"`.,()\-–]/g, ' ').replace(/(^|\s)יקבי?(?=\s|$)/g, ' ').replace(/וו/g, 'ו').replace(/יי/g, 'י').split(/\s+/).filter(Boolean)
+const core = (s: string) => key(s).join(' ')
+const ALIAS: Record<string, string> = { 'דומיין דו קסטל': 'קסטל', 'כרמי צרעה': 'צרעה', 'קלו דה גת': 'קלו דה גת' }
+
+function mergeShops() {
+  const byCore = new Map<string, Winery>()
+  for (const w of WINERIES) byCore.set(ALIAS[w.name] ?? core(w.name), w)
+  const wys = (SHOPS.wy as [string, string, string][]).map(([name, country, region]) => {
+    const c = ALIAS[name] ?? core(name)
+    let w = byCore.get(c)
+    if (!w) { w = { name, en: /[a-z]/i.test(name) ? name : '', region, country, wines: [] }; WINERIES.push(w); byCore.set(c, w) }
+    if (!w.region && w.country === 'ישראל') w.region = WINERY_AREA[name.replace(/^(יקבי|יקב) /, '')] ?? ''
+    return w
+  })
+  for (const r of SHOPS.w as (string | number)[][]) {
+    const [name, wi, varietal, t, country, region, kosher, sweet, vintage, bId, bP, wId, wP] = r as [string, number, string, string, string | 0, string | 0, number, number, number, number, number, number, number]
+    const wy = wys[wi]
+    const shops = { ...(bId ? { b: [bId, bP] as Listing } : {}), ...(wId ? { w: [wId, wP] as Listing } : {}) }
+    const prices = [bP, wP].filter(Boolean)
+    // a curated wine with the same name gets the store listings
+    const k = key(name).sort().join(' ')
+    const known = wy.wines.find(x => key(x.name).sort().join(' ') === k || key(wy.name).concat(key(x.name)).sort().join(' ') === k)
+    if (known) { known.shops = shops; known.kosher = !!kosher; continue }
+    wy.wines.push({
+      name, en: '', varietal, type: TYPES[t], price: prices.length ? Math.min(...prices) : undefined,
+      ...(country && country !== wy.country ? { country } : {}), ...(region && region !== wy.region ? { region } : {}),
+      ...(kosher ? { kosher: true } : {}), ...(sweet ? { sweetness: sweet } : {}), ...(vintage ? { vintage } : {}), shops,
+    })
+  }
+}
+mergeShops()
+
+/** All catalogue wines, flat. */
+export const ALL_WINES: { w: Winery; x: CatalogWine }[] = WINERIES.flatMap(w => w.wines.map(x => ({ w, x })))
 
 /** Drinking window estimated from type and vintage. */
 export function windowFor(type: WineType, vintage: number, price = 0) {

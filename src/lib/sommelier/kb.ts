@@ -221,10 +221,10 @@ export const BLENDS: { names: string[]; grapes: string[]; he: string }[] = [
 export interface Region { he: string; names: string[]; country: string; about: string; grapes: string[] }
 const r = (x: Region) => x
 export const REGIONS: Region[] = [
-  r({ he: 'רמת הגולן', names: ['רמת הגולן', 'הגולן', 'golan'], country: 'ישראל', about: 'כרמים בגובה 400 עד 1,200 מטר על אדמה וולקנית. לילות קרים שומרים על חמיצות. הבית של יקבי רמת הגולן (ירדן).', grapes: ['cabernet-sauvignon', 'merlot', 'chardonnay', 'sauvignon-blanc', 'gewurztraminer'] }),
+  r({ he: 'רמת הגולן', names: ['רמת הגולן', 'הגולן', 'גולן', 'הרי הגולן', 'golan'], country: 'ישראל', about: 'כרמים בגובה 400 עד 1,200 מטר על אדמה וולקנית. לילות קרים שומרים על חמיצות. הבית של יקבי רמת הגולן (ירדן).', grapes: ['cabernet-sauvignon', 'merlot', 'chardonnay', 'sauvignon-blanc', 'gewurztraminer'] }),
   r({ he: 'הגליל העליון', names: ['גליל עליון', 'הגליל העליון', 'הגליל', 'גליל', 'galilee'], country: 'ישראל', about: 'האזור הקריר והגבוה של צפון ישראל, עם יקבים כמו דלתון, הרי גליל, מרגלית ורקנאטי. יינות מאוזנים וחיים.', grapes: ['cabernet-sauvignon', 'cabernet-franc', 'merlot', 'syrah', 'viognier'] }),
-  r({ he: 'הרי יהודה', names: ['הרי יהודה', 'יהודה', 'judean'], country: 'ישראל', about: 'גבעות גיר סביב ירושלים, 300 עד 800 מטר. קסטל, צרעה, קלו דה גת ופלם עושים כאן חלק מהיינות האלגנטיים בארץ.', grapes: ['cabernet-sauvignon', 'merlot', 'syrah', 'chardonnay', 'petit-verdot'] }),
-  r({ he: 'השומרון והשפלה', names: ['שומרון', 'שפלה', 'זכרון', 'זכרון יעקב', 'בנימינה'], country: 'ישראל', about: 'האזורים ההיסטוריים של היין הישראלי, חמים יותר. כאן נמצאים כרמי הקריניאן הזקנים.', grapes: ['carignan', 'petite-sirah', 'argaman', 'cabernet-sauvignon'] }),
+  r({ he: 'הרי יהודה', names: ['הרי יהודה', 'יהודה', 'הרי ירושלים', 'מורדות יהודה', 'חברון', 'judean'], country: 'ישראל', about: 'גבעות גיר סביב ירושלים, 300 עד 800 מטר. קסטל, צרעה, קלו דה גת ופלם עושים כאן חלק מהיינות האלגנטיים בארץ.', grapes: ['cabernet-sauvignon', 'merlot', 'syrah', 'chardonnay', 'petit-verdot'] }),
+  r({ he: 'השומרון והשפלה', names: ['שומרון', 'שפלה', 'זכרון', 'זכרון יעקב', 'בנימינה', 'בנימין'], country: 'ישראל', about: 'האזורים ההיסטוריים של היין הישראלי, חמים יותר. כאן נמצאים כרמי הקריניאן הזקנים.', grapes: ['carignan', 'petite-sirah', 'argaman', 'cabernet-sauvignon'] }),
   r({ he: 'הנגב', names: ['נגב', 'הנגב', 'יתיר', 'יער יתיר', 'רמת הנגב'], country: 'ישראל', about: 'גידול במדבר בעזרת השקיה, ימים חמים ולילות קרים. יתיר, בקצה הצפוני־מזרחי, נחשב לאחד הכרמים הטובים בארץ.', grapes: ['cabernet-sauvignon', 'syrah', 'petit-verdot'] }),
   r({ he: 'בורדו', names: ['בורדו', 'bordeaux', 'מדוק', 'פויאק', 'מרגו', 'סנט אמיליון', 'פומרול', 'סנט ז׳וליאן', 'גראב'], country: 'צרפת', about: 'אזור היין המפורסם בעולם. בגדה השמאלית (מדוק, פויאק, מרגו) שולט הקברנה סוביניון, בימנית (סנט אמיליון, פומרול) המרלו. יינות להתיישנות ארוכה.', grapes: ['cabernet-sauvignon', 'merlot', 'cabernet-franc', 'petit-verdot', 'semillon', 'sauvignon-blanc'] }),
   r({ he: 'בורגונדי', names: ['בורגונדי', 'בורגון', 'burgundy', 'bourgogne', 'קוט דור', 'קוט דה נואי', 'מרסו', 'פוליני'], country: 'צרפת', about: 'מולדת הפינו נואר והשרדונה. חלקות קטנות, כל כרם עם אישיות משלו, והיינות מהנדירים והיקרים בעולם.', grapes: ['pinot-noir', 'chardonnay', 'gamay'] }),
@@ -289,7 +289,7 @@ export const DISHES: Dish[] = [
     types: ['white', 'sparkling'], grapes: ['sauvignon-blanc', 'albarino', 'riesling'], tip: 'לימון וחומץ במנה דורשים יין חמוץ לפחות כמוה' }),
   d({ id: 'pasta-red', label: 'פסטה ברוטב עגבניות', words: ['פסטה', 'ספגטי', 'פנה', 'לזניה', 'רביולי', 'ניוקי', 'בולונז', 'פומודורו', 'ארביאטה', 'pasta'], p: 'pasta', weight: 3, acid: true,
     types: ['red'], grapes: ['sangiovese', 'barbera', 'carignan', 'nebbiolo'], tip: 'עגבניות חמוצות: צריך אדום עם חמיצות גבוהה, ואיטליה עשתה את זה מושלם' }),
-  d({ id: 'pasta-cream', label: 'פסטה ברוטב שמנת', words: ['שמנת', 'אלפרדו', 'קרבונרה', 'רוזה', 'רוטב לבן', 'פטוצ׳יני'], p: 'pasta', weight: 3, fat: 2,
+  d({ id: 'pasta-cream', label: 'פסטה ברוטב שמנת', words: ['שמנת', 'אלפרדו', 'קרבונרה', 'רוטב רוזה', 'פסטה רוזה', 'רוטב לבן', 'פטוצ׳יני'], p: 'pasta', weight: 3, fat: 2,
     types: ['white'], grapes: ['chardonnay', 'roussanne', 'chenin-blanc'], tip: 'רוטב שמנת עשיר מבקש לבן עגול עם מעט עץ' }),
   d({ id: 'pizza', label: 'פיצה', words: ['פיצה', 'pizza'], casual: true, p: 'pasta', weight: 3, acid: true, fat: 1,
     types: ['red', 'rose', 'sparkling'], grapes: ['sangiovese', 'barbera', 'zinfandel'], tip: 'פיצה אוהבת אדום איטלקי פשוט ועליז, לא בקבוק כבד' }),
@@ -395,7 +395,7 @@ export const TYPE_WORDS: { type: WineType; words: string[] }[] = [
   { type: 'white', words: ['לבן', 'לבנים', 'לבנה', 'white'] },
   { type: 'rose', words: ['רוזה', 'רוזה׳', 'ורוד', 'rose', 'rosé'] },
   { type: 'sparkling', words: ['מבעבע', 'מבעבעים', 'בועות', 'שמפניה', 'שמפאן', 'קאווה', 'פרוסקו', 'sparkling', 'champagne', 'bubbles'] },
-  { type: 'dessert', words: ['קינוח', 'מתוק', 'מתוקים', 'יין קינוח', 'פורט', 'dessert', 'sweet'] },
+  { type: 'dessert', words: ['יין קינוח', 'יינות קינוח', 'קינוח', 'פורט', 'dessert wine', 'dessert'] },
 ]
 
 export const COUNTRIES: { he: string; words: string[] }[] = [
@@ -409,3 +409,20 @@ export const COUNTRIES: { he: string; words: string[] }[] = [
   { he: 'ארגנטינה', words: ['ארגנטינאי', 'ארגנטינאים', 'argentinian'] },
   { he: 'ניו זילנד', words: ['ניו זילנדי'] },
 ]
+
+/** How sweet they want it: "something sweet", "semi-dry", "dry". */
+export const SWEET_WORDS = ['מתוק', 'מתוקה', 'מתוקים', 'מתיקות', 'חצי מתוק', 'חצי יבש', 'לא יבש', 'פירותי ומתוק', 'sweet', 'off dry', 'semi sweet']
+export const DRY_WORDS = ['יבש', 'יבשה', 'יבשים', 'לא מתוק', 'בלי מתיקות', 'dry']
+export const KOSHER_WORDS = ['כשר', 'כשרה', 'כשרים', 'כשרות', 'kosher']
+
+/** Where an Israeli winery's vineyards are, for "something from the Golan". */
+export const WINERY_AREA: Record<string, string> = {
+  'רמת הגולן': 'רמת הגולן', 'בזלת הגולן': 'רמת הגולן', 'בזלת': 'רמת הגולן', 'פלטר': 'רמת הגולן', 'הר אודם': 'רמת הגולן', 'אסף': 'רמת הגולן', 'שאטו גולן': 'רמת הגולן',
+  'דלתון': 'גליל עליון', 'הרי גליל': 'גליל עליון', 'רמות נפתלי': 'גליל עליון', 'אדיר': 'גליל עליון', 'אור הגנוז': 'גליל עליון', 'לוריא': 'גליל עליון', 'סגל': 'גליל עליון',
+  'רקנאטי': 'גליל עליון', 'מרגלית': 'גליל עליון', 'כישור': 'גליל מערבי',
+  'תבור': 'גליל תחתון', 'טוליפ': 'גליל תחתון', 'נטופה': 'גליל תחתון', 'דומיין נטופה': 'גליל תחתון', 'שטרן': 'גליל תחתון', 'עמק יזרעאל': 'עמק יזרעאל',
+  'קסטל': 'הרי יהודה', 'דומיין דו קסטל': 'הרי יהודה', 'צרעה': 'הרי יהודה', 'כרמי צרעה': 'הרי יהודה', 'פלם': 'הרי יהודה', 'קלו דה גת': 'הרי יהודה', 'טפרברג': 'הרי יהודה',
+  'ירושלים': 'הרי ירושלים', 'עמק האלה': 'הרי יהודה', 'צובה': 'הרי ירושלים', 'מוני': 'הרי יהודה', '1848': 'הרי יהודה', 'רמת חברון': 'הרי חברון',
+  'פסגות': 'בנימין', 'שילה': 'שומרון', 'גבעות': 'שומרון', 'טורא': 'שומרון', 'הר ברכה': 'שומרון', 'תניא': 'שומרון', 'בנימינה': 'שומרון', 'ברקן': 'שפלה',
+  'יתיר': 'נגב', 'רמת נגב': 'נגב', 'מדבר': 'נגב',
+}
