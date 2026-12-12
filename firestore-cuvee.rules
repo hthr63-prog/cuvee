@@ -1,0 +1,46 @@
+// Rules for Cuvée / המרתף. Paste this block INSIDE  match /databases/{database}/documents { ... }
+// in the rules of the Firebase project trip-split-91938 (Firebase Console → Firestore Database → Rules),
+// next to the rules already there, then Publish. It touches no other app's data.
+
+    // ---- Cuvée -------------------------------------------------------------
+    function cvKey(k) { return k.matches('^u[a-f0-9]{40}$'); }
+    function cvAdmin() { return request.auth != null && exists(/databases/$(database)/documents/cuvee_admins/$(request.auth.uid)); }
+    // the person whom the username points at right now
+    function cvOwns(k) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/cuvee_names/$(k)).data.uid == request.auth.uid;
+    }
+
+    // username -> account. Anyone may look up one name (to sign in); only the admin may list them all.
+    match /cuvee_names/{k} {
+      allow get: if cvKey(k);
+      allow list: if cvAdmin();
+      allow create: if cvKey(k) && request.auth != null
+                    && request.resource.data.keys().hasOnly(['uid','v','name','createdAt','lastSeen','mustChange'])
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.v == 1
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 24;
+      // the person: only the last visit and clearing "must change password". The admin: a password reset.
+      allow update: if cvKey(k) && (
+                       cvAdmin()
+                    || (request.auth != null && resource.data.uid == request.auth.uid
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','mustChange'])
+                        && request.resource.data.get('mustChange', false) == false));
+    }
+
+    // the cellar: only its owner, nobody else (the admin included).
+    match /cuvee_cellars/{k} {
+      allow read: if cvKey(k) && cvOwns(k);
+      allow write: if cvKey(k) && cvOwns(k)
+                   && request.resource.data.keys().hasOnly(['data','t'])
+                   && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+      match /photos/{id} {
+        allow read: if cvKey(k) && cvOwns(k);
+        allow write: if cvKey(k) && cvOwns(k) && request.resource.data.keys().hasOnly(['photo','cutout']);
+      }
+    }
+
+    // who is the admin: created by hand in the console (a document named after the admin's id, no fields needed).
+    match /cuvee_admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }

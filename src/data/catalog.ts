@@ -1,0 +1,86 @@
+import type { WineType } from '../lib/types'
+
+/*
+ * Wineries and their wines, for picking instead of typing.
+ * Each wine carries what's needed to build a full card; drinking windows are
+ * estimated from the type and the vintage you choose.
+ */
+export interface CatalogWine { name: string; en: string; varietal: string; type: WineType; price?: number }
+export interface Winery { name: string; en: string; region: string; country: string; wines: CatalogWine[] }
+
+const r = (name: string, en: string, varietal: string, price?: number): CatalogWine => ({ name, en, varietal, type: 'red', price })
+const wt = (name: string, en: string, varietal: string, price?: number): CatalogWine => ({ name, en, varietal, type: 'white', price })
+const ro = (name: string, en: string, varietal: string, price?: number): CatalogWine => ({ name, en, varietal, type: 'rose', price })
+const sp = (name: string, en: string, varietal: string, price?: number): CatalogWine => ({ name, en, varietal, type: 'sparkling', price })
+const de = (name: string, en: string, varietal: string, price?: number): CatalogWine => ({ name, en, varietal, type: 'dessert', price })
+
+export const WINERIES: Winery[] = [
+  { name: 'יקבי רמת הגולן', en: 'Golan Heights Winery', region: 'רמת הגולן', country: 'ישראל', wines: [
+    r('ירדן קברנה סוביניון', 'Yarden Cabernet Sauvignon', 'קברנה סוביניון', 149), r('ירדן מרלו', 'Yarden Merlot', 'מרלו', 140), r('ירדן הר חרמון', 'Yarden Mount Hermon Red', 'בלנד בורדו', 60),
+    wt('ירדן שרדונה', 'Yarden Chardonnay', 'שרדונה', 110), sp('ירדן בלאן דה בלאן', 'Yarden Blanc de Blancs', 'שרדונה', 152), de('ירדן הייטס', 'Yarden HeightsWine', 'גוורצטרמינר', 130),
+    r('גמלא קברנה סוביניון', 'Gamla Cabernet Sauvignon', 'קברנה סוביניון', 85), wt('גמלא סוביניון בלאן', 'Gamla Sauvignon Blanc', 'סוביניון בלאן', 70) ] },
+  { name: 'דומיין דו קסטל', en: 'Domaine du Castel', region: 'הרי יהודה', country: 'ישראל', wines: [
+    r('קסטל גראנד וין', 'Castel Grand Vin', 'קברנה, מרלו, פטי ורדו', 265), r('פטי קסטל', 'Petit Castel', 'בלנד בורדו', 160), wt('C בלאן דו קסטל', 'C Blanc du Castel', 'שרדונה', 190), ro('קסטל רוזה', 'Castel Rosé', 'מרלו, מלבק', 110) ] },
+  { name: 'קלו דה גת', en: 'Clos de Gat', region: 'הרי יהודה', country: 'ישראל', wines: [
+    r('סיקרה סירה', 'Sycra Syrah', 'סירה', 259), r('הראל סירה', 'Har\'el Syrah', 'סירה', 140), wt('קלו דה גת שרדונה', 'Clos de Gat Chardonnay', 'שרדונה', 170) ] },
+  { name: 'יקב מרגלית', en: 'Margalit Winery', region: 'גליל עליון', country: 'ישראל', wines: [
+    r('מרגלית קברנה פרנק', 'Margalit Cabernet Franc', 'קברנה פרנק', 220), r('מרגלית אניגמה', 'Margalit Enigma', 'בלנד בורדו', 260), r('מרגלית קברנה סוביניון', 'Margalit Cabernet Sauvignon', 'קברנה סוביניון', 250) ] },
+  { name: 'כרמי צרעה', en: 'Tzora Vineyards', region: 'הרי יהודה', country: 'ישראל', wines: [
+    r('מיסטי הילס', 'Misty Hills', 'קברנה, סירה', 429), r('שורש אדום', 'Shoresh Red', 'בלנד', 160), wt('שורש לבן', 'Shoresh Blanc', 'סוביניון בלאן', 140), r('הרי יהודה אדום', 'Judean Hills Red', 'בלנד', 110) ] },
+  { name: 'יקב רקנאטי', en: 'Recanati Winery', region: 'גליל עליון', country: 'ישראל', wines: [
+    r('ויילד קריניאן', 'Wild Carignan', 'קריניאן', 170), r('מרסלאן רזרב', 'Marselan Reserve', 'מרסלאן', 110), r('ספשל רזרב אדום', 'Special Reserve Red', 'בלנד', 220), wt('רקנאטי לבן רזרב', 'Recanati Reserve White', 'רוסאן, מרסאן', 100) ] },
+  { name: 'יקב פלם', en: 'Flam Winery', region: 'הרי יהודה', country: 'ישראל', wines: [
+    r('פלם נובל', 'Flam Noble', 'קברנה סוביניון', 280), r('פלם קלאסיקו', 'Flam Classico', 'בלנד', 120), wt('פלם שרדונה', 'Flam Chardonnay', 'שרדונה', 120), ro('פלם רוזה', 'Flam Rosé', 'סירה, קברנה פרנק', 95) ] },
+  { name: 'יקב ויתקין', en: 'Vitkin Winery', region: 'עמק חפר', country: 'ישראל', wines: [
+    r('ויתקין קריניאן', 'Vitkin Carignan', 'קריניאן', 129), r('ויתקין פטיט סירה', 'Vitkin Petite Sirah', 'פטיט סירה', 130), wt('ויתקין גוורצטרמינר', 'Vitkin Gewürztraminer', 'גוורצטרמינר', 100) ] },
+  { name: 'יקב טוליפ', en: 'Tulip Winery', region: 'גליל תחתון', country: 'ישראל', wines: [
+    r('בלאק טוליפ', 'Black Tulip', 'בלנד בורדו', 239), wt('וייט טוליפ', 'White Tulip', 'גוורצטרמינר, סוביניון בלאן', 80) ] },
+  { name: 'יקב טפרברג', en: 'Teperberg Winery', region: 'הרי יהודה', country: 'ישראל', wines: [
+    r('טפרברג לגסי', 'Teperberg Legacy', 'קברנה סוביניון', 190), r('טפרברג אסנס', 'Teperberg Essence', 'בלנד', 130), r('טפרברג אימפרשן', 'Teperberg Impression', 'קברנה סוביניון', 70) ] },
+  { name: 'יקב ברקן', en: 'Barkan Winery', region: 'שפלה', country: 'ישראל', wines: [
+    r('ברקן אלטיטוד', 'Barkan Altitude', 'קברנה סוביניון', 140), r('ברקן רזרב', 'Barkan Reserve', 'קברנה סוביניון', 70) ] },
+  { name: 'יקב כרמל', en: 'Carmel Winery', region: 'גליל עליון', country: 'ישראל', wines: [
+    r('כרמל לימיטד אדישן', 'Carmel Limited Edition', 'בלנד בורדו', 280), r('כרמל כרם קיומי', 'Carmel Kayoumi Vineyard', 'קברנה סוביניון', 160) ] },
+  { name: 'יקב יתיר', en: 'Yatir Winery', region: 'יער יתיר', country: 'ישראל', wines: [
+    r('יער יתיר', 'Yatir Forest', 'בלנד', 290), r('יתיר פטי ורדו', 'Yatir Petit Verdot', 'פטי ורדו', 180) ] },
+  { name: 'יקב דלתון', en: 'Dalton Winery', region: 'גליל עליון', country: 'ישראל', wines: [
+    r('דלתון אסטייט', 'Dalton Estate', 'קברנה סוביניון', 90), r('דלתון אלמה', 'Dalton Alma', 'בלנד', 110) ] },
+  { name: 'יקב הרי גליל', en: 'Galil Mountain Winery', region: 'גליל עליון', country: 'ישראל', wines: [
+    r('יראון', 'Yiron', 'בלנד בורדו', 110), r('אלון', 'Alon', 'בלנד', 80) ] },
+  { name: 'יקב פסגות', en: 'Psagot Winery', region: 'בנימין', country: 'ישראל', wines: [
+    r('פסגות אדום', 'Psagot Edom', 'בלנד בורדו', 140) ] },
+  { name: 'Château Margaux', en: 'Château Margaux', region: 'מרגו, בורדו', country: 'צרפת', wines: [
+    r('שאטו מרגו', 'Château Margaux', 'קברנה סוביניון, מרלו', 5300), r('פאביון רוז׳', 'Pavillon Rouge', 'קברנה סוביניון, מרלו', 1100) ] },
+  { name: 'Marchesi Antinori', en: 'Marchesi Antinori', region: 'טוסקנה', country: 'איטליה', wines: [
+    r('טיניאנלו', 'Tignanello', 'סנג׳ובזה, קברנה', 760), r('גוודו אל טאסו', 'Guado al Tasso', 'קברנה, מרלו', 650), r('פפולי קיאנטי קלאסיקו', 'Pèppoli Chianti Classico', 'סנג׳ובזה', 110) ] },
+  { name: 'Penfolds', en: 'Penfolds', region: 'דרום אוסטרליה', country: 'אוסטרליה', wines: [
+    r('Bin 389', 'Bin 389', 'קברנה, שיראז', 385), r('Bin 407', 'Bin 407', 'קברנה סוביניון', 480), r('גראנג׳', 'Grange', 'שיראז', 4200) ] },
+  { name: 'Cloudy Bay', en: 'Cloudy Bay', region: 'מרלבורו', country: 'ניו זילנד', wines: [
+    wt('סוביניון בלאן', 'Sauvignon Blanc', 'סוביניון בלאן', 144), r('פינו נואר', 'Pinot Noir', 'פינו נואר', 315) ] },
+  { name: 'Moët & Chandon', en: 'Moët & Chandon', region: 'שמפאן', country: 'צרפת', wines: [
+    sp('דום פריניון', 'Dom Pérignon', 'שרדונה, פינו נואר', 1099), sp('מואט אימפריאל ברוט', 'Moët Impérial Brut', 'בלנד', 260) ] },
+  { name: 'Château d\'Esclans', en: 'Château d\'Esclans', region: 'פרובאנס', country: 'צרפת', wines: [
+    ro('ויספרינג אנג׳ל', 'Whispering Angel', 'גרנאש, סנסו', 129), ro('רוק אנג׳ל', 'Rock Angel', 'גרנאש, רול', 190) ] },
+  { name: 'Dr. Loosen', en: 'Dr. Loosen', region: 'מוזל', country: 'גרמניה', wines: [
+    wt('ריסלינג יבש', 'Dr. L Riesling', 'ריסלינג', 90), wt('ולנר זונאנור שפטלזה', 'Wehlener Sonnenuhr Spätlese', 'ריסלינג', 170) ] },
+  { name: 'Château d\'Yquem', en: 'Château d\'Yquem', region: 'סוטרן, בורדו', country: 'צרפת', wines: [
+    de('שאטו ד׳איקם', 'Château d\'Yquem', 'סמיון, סוביניון בלאן', 1999) ] },
+  { name: 'La Rioja Alta', en: 'La Rioja Alta', region: 'ריוחה', country: 'ספרד', wines: [
+    r('גראן רסרבה 904', 'Gran Reserva 904', 'טמפרניו', 340), r('ויניה ארדנסה רסרבה', 'Viña Ardanza Reserva', 'טמפרניו, גרנאש', 180) ] },
+  { name: 'Catena Zapata', en: 'Catena Zapata', region: 'מנדוסה', country: 'ארגנטינה', wines: [
+    r('קטנה מלבק', 'Catena Malbec', 'מלבק', 120), r('קטנה אלטה מלבק', 'Catena Alta Malbec', 'מלבק', 260) ] },
+  { name: 'Opus One', en: 'Opus One', region: 'נאפה', country: 'ארה״ב', wines: [
+    r('אופוס וואן', 'Opus One', 'בלנד בורדו', 1900) ] },
+  { name: 'Vietti', en: 'Vietti', region: 'פיימונטה', country: 'איטליה', wines: [
+    r('בארולו קסטיליונה', 'Barolo Castiglione', 'נביולו', 320), r('ברברה ד׳אסטי', 'Barbera d\'Asti Tre Vigne', 'ברברה', 120) ] },
+]
+
+/** Drinking window estimated from type and vintage. */
+export function windowFor(type: WineType, vintage: number, price = 0) {
+  const big = price >= 250 ? 1.5 : 1
+  const w: Record<WineType, [number, number, number, number]> = {
+    red: [2, 4, 10, 14], white: [1, 1, 4, 6], rose: [0, 0, 2, 3], sparkling: [2, 3, 10, 15], dessert: [3, 5, 25, 40],
+  }
+  const [a, b, c, d] = w[type]
+  return { drinkFrom: vintage + a, peakFrom: vintage + Math.round(b * big), peakTo: vintage + Math.round(c * big), drinkTo: vintage + Math.round(d * big) }
+}

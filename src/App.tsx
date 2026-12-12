@@ -1,0 +1,416 @@
+import { animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCellar } from './lib/store'
+import { UiProvider, useUi } from './lib/ui'
+import { coolerById } from './data/modelsData'
+import { STATUS, TYPE_COLOR, TYPE_LABEL, occupancy, status, type Status } from './lib/logic'
+import type { WineType } from './lib/types'
+import { BottleImage } from './components/BottleImage'
+import { Bursts, Toast } from './components/Bits'
+import { CoolerTwin, tempColor } from './components/CoolerTwin'
+import { LabelScannerModal } from './components/LabelScannerModal'
+import { WineStory } from './components/WineStory'
+import { CoolerSettingsSheet } from './components/CoolerSettingsSheet'
+import { PlaceBottleSheet } from './components/PlaceBottleSheet'
+import { SommelierPanel } from './components/SommelierPanel'
+import { TastingJournal } from './components/TastingJournal'
+import { MagneticButton } from './components/MagneticButton'
+import { HeroStage } from './components/HeroStage'
+import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
+import { AccountButton, LangMenu } from './components/AccountMenu'
+import { setLanguage, tr } from './lib/i18n'
+import { AuthGate, Mark } from './components/AuthGate'
+import { Onboarding } from './components/Onboarding'
+
+const SECTIONS = [
+  { id: 'cellar', label: 'המקרר' },
+  { id: 'sommelier', label: 'הסומלייה' },
+  { id: 'journal', label: 'יומן טעימות' },
+]
+
+function useMedia(q: string) {
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(q)
+    const f = () => setM(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [q])
+  return m
+}
+
+/** Fixed ambient light: cool white-wine LEDs at the top of the page, warming to Cabernet as you descend. */
+function Ambient() {
+  const { scrollYProgress } = useScroll()
+  const a = useTransform(scrollYProgress, [0, 0.35, 0.7, 1], ['rgb(140 190 235 / .16)', 'rgb(236 210 150 / .12)', 'rgb(125 26 49 / .34)', 'rgb(94 18 36 / .42)'])
+  const b = useTransform(scrollYProgress, [0, 0.5, 1], ['rgb(94 18 36 / .18)', 'rgb(94 18 36 / .26)', 'rgb(212 175 55 / .10)'])
+  const y = useTransform(scrollYProgress, [0, 1], ['0%', '30%'])
+  const bg = useMotionTemplate`radial-gradient(70% 55% at 75% 0%, ${a}, transparent 70%), radial-gradient(60% 50% at 10% 100%, ${b}, transparent 70%)`
+  return (
+    <motion.div aria-hidden className="pointer-events-none fixed inset-0 -z-10" style={{ background: bg, y }}>
+      <div className="absolute inset-0 opacity-[0.035] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:3px_3px]" />
+    </motion.div>
+  )
+}
+
+function Header() {
+  const { scrollYProgress } = useScroll()
+  const x = useSpring(scrollYProgress, { stiffness: 140, damping: 30, restDelta: 0.001 })
+  const [active, setActive] = useState('cellar')
+  const { openScanner } = useUi()
+  useEffect(() => {
+    const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && setActive(e.target.id)), { rootMargin: '-45% 0px -50% 0px' })
+    SECTIONS.forEach(s => { const el = document.getElementById(s.id); if (el) io.observe(el) })
+    return () => io.disconnect()
+  }, [])
+  return (
+    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-obsidian/60 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
+        <a href="#top" className="flex shrink-0 items-center gap-2">
+          <Mark className="h-8 w-8" />
+          <span className="font-display text-2xl text-gold-2" dir="ltr">Cuvée</span>
+          <span className="font-display text-lg text-mist">המרתף</span>
+        </a>
+        {/* phones and small tablets have no room for the section links: the page itself is the navigation there */}
+        <span className="flex-1 md:hidden" />
+        <nav className="hidden flex-1 justify-center gap-1 md:flex" aria-label="ניווט">
+          {SECTIONS.map(s => (
+            <a key={s.id} href={`#${s.id}`} className="relative shrink-0 rounded-full px-3 py-2 text-sm text-alabaster/80 hover:text-alabaster">
+              {active === s.id && <motion.span layoutId="nav-on" className="absolute inset-0 rounded-full bg-white/[0.08]" transition={{ type: 'spring', stiffness: 380, damping: 30 }} />}
+              <span className="relative">{s.label}</span>
+            </a>
+          ))}
+        </nav>
+        <LangMenu />
+        <span className="hidden sm:block"><MagneticButton variant="gold" onClick={() => openScanner()}>סריקת תווית</MagneticButton></span>
+        <button type="button" onClick={() => openScanner()} aria-label="סריקת תווית" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold text-obsidian sm:hidden">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" /></svg>
+        </button>
+        <AccountButton />
+      </div>
+      <motion.div className="absolute inset-x-0 bottom-0 h-px origin-left rtl:origin-right bg-gradient-to-r rtl:bg-gradient-to-l from-gold-2 via-gold to-cabernet-2" style={{ scaleX: x }} />
+    </header>
+  )
+}
+
+
+function Panel({ title, children, aside, delay = 0 }: { title: string; children: React.ReactNode; aside?: React.ReactNode; delay?: number }) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 60, rotateX: 8 }} whileInView={{ opacity: 1, y: 0, rotateX: 0 }} viewport={{ once: true, margin: '-60px' }}
+      transition={{ type: 'spring', stiffness: 90, damping: 18, delay }}
+      className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-6"
+    >
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-2xl">{title}</h2>{aside}
+      </div>
+      {children}
+    </motion.section>
+  )
+}
+
+/**
+ * The fridge comes first. Its glass door opens only when you tap it. Tap a
+ * shelf (on the fridge or in the list) and it slides out of the cabinet
+ * toward you like a real wine-fridge drawer, with every bottle and its tag
+ * readable. Close it and it slides back in. Scrolling just scrolls the page.
+ */
+function CellarSection() {
+  const compact = useMedia('(max-width: 1023px)')
+  const { s, temps } = useCellar()
+  const { shelf, setShelf, setSettings } = useUi()
+  const model = coolerById(s.modelId)
+  const occ = useMemo(() => occupancy(s.bottles), [s.bottles])
+  const filled = (i: number) => Array.from({ length: model.shelves[i].slots }, (_, j) => occ.get(`${i}:${j}`)).filter(Boolean).length
+
+  const [open, setOpen] = useState(false)
+  const door = useMotionValue(0)
+  useEffect(() => { const c = animate(door, open ? 1 : 0, { type: 'spring', stiffness: 55, damping: 13 }); return () => c.stop() }, [open, door])
+  const closeDoor = () => { setShelf(null); setTimeout(() => setOpen(false), shelf === null ? 0 : 450) }
+  const pulled = open && shelf !== null && shelf < model.shelves.length ? shelf : null
+  const pull = (i: number | null) => {
+    if (i === null) { setShelf(null); return }
+    if (open) { setShelf(i); return }
+    setOpen(true)
+    setTimeout(() => setShelf(i), 650)
+  }
+  useEffect(() => { setShelf(null) }, [s.active, model.id, setShelf])
+
+  const ref = useRef<HTMLElement>(null)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
+  const progress = useSpring(scrollYProgress, { stiffness: 90, damping: 24, restDelta: 0.001 })
+
+  const area = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = area.current
+    if (!el) return
+    const f = () => setBox({ w: el.clientWidth, h: el.clientHeight })
+    f()
+    const ro = new ResizeObserver(f)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const rectOf = useCallback((i: number): Rect | null => {
+    const ar = area.current, row = ar?.querySelector<HTMLElement>(`[data-shelf-row="${i}"]`)
+    if (!ar || !row) return null
+    const a = ar.getBoundingClientRect(), r = row.getBoundingClientRect()
+    return { x: r.left - a.left, y: r.top - a.top, w: r.width, h: r.height }
+  }, [])
+  const hint = useTransform(door, [0, 0.3], [1, 0])
+
+  const ShelfButtons = (
+    <div className={compact ? 'scrollbar-none flex gap-1.5 overflow-x-auto pe-6 [mask-image:linear-gradient(to_left,#000_calc(100%-28px),transparent)]' : 'grid grid-cols-2 gap-1.5'} role="group" aria-label="מדפים">
+      {model.shelves.map((sh, i) => {
+        const n = filled(i)
+        const on = pulled === i
+        return (
+          <button key={`${model.id}-${i}`} type="button" aria-pressed={on} onClick={() => pull(on ? null : i)}
+            className={`flex ${compact ? 'min-h-11' : 'min-h-10'} shrink-0 items-center justify-between gap-2 rounded-xl border px-3 text-start text-sm transition ${on ? 'border-gold/70 bg-gold/10 text-alabaster' : 'border-white/10 text-alabaster/80 hover:border-white/25'}`}>
+            <span>מדף {i + 1}</span>
+            <span className="num text-xs" style={{ color: n ? tempColor(temps[sh.zone] ?? model.zones[sh.zone].temp) : undefined }}>{n ? `${n}/${sh.slots}` : 'ריק'}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  return (
+    <section id="cellar" ref={ref} className="relative scroll-mt-16">
+      <div className="mx-auto flex h-[calc(100svh-4rem)] min-h-[560px] max-w-[1320px] flex-col gap-3 px-3 pb-3 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8 lg:pb-6">
+        {/* the fridge, and the drawer that slides out of it */}
+        <div ref={area} data-pulled={pulled ?? undefined} className="relative min-h-0 flex-1 rounded-[28px] lg:h-full">
+          <div className="relative flex h-full w-full items-center">
+            <div className="w-full">
+              <CoolerTwin model={model} progress={progress} compact={compact} door={door} doorOpen={open} onDoor={() => setOpen(true)} onShelf={pull} footer={false}
+                maxH={compact ? 'calc(100svh - 4rem - 150px)' : 'min(calc(100svh - 7rem), 860px)'} />
+            </div>
+          </div>
+          <motion.button type="button" onClick={() => setOpen(true)} style={{ opacity: hint }} className={`absolute inset-x-0 bottom-3 mx-auto w-max rounded-full border border-gold/40 bg-obsidian/70 px-4 py-2 text-sm text-gold-2 backdrop-blur ${open ? 'pointer-events-none' : ''}`}>
+            <motion.span animate={{ opacity: [0.6, 1, 0.6] }} transition={{ repeat: Infinity, duration: 2 }}>לחצו על הדלת כדי לפתוח</motion.span>
+          </motion.button>
+          {box.w > 0 && <ShelfDrawer model={model} shelf={pulled} area={box} rectOf={rectOf} onClose={() => setShelf(null)} onNav={setShelf} />}
+        </div>
+
+        {/* controls: which fridge, door, shelves */}
+        {compact ? (
+          <div className="grid gap-2">
+            <FridgeSwitcher compact />
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={open ? closeDoor : () => setOpen(true)} className="min-h-11 shrink-0 rounded-full bg-gold px-4 text-sm font-medium text-obsidian">{open ? 'סגירת הדלת' : 'פתיחת הדלת'}</button>
+              <div className="min-w-0 flex-1">{ShelfButtons}</div>
+            </div>
+          </div>
+        ) : (
+          <aside className="flex min-h-0 flex-col gap-4 self-center rounded-[28px] border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+            <FridgeSwitcher />
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm text-mist" dir="ltr">{model.brand}</div>
+                <div className="truncate font-display text-2xl leading-tight" dir="ltr">{model.model}</div>
+                <div className="num mt-1 flex flex-wrap gap-x-3 text-sm">{model.zones.map((z, i) => <span key={i} style={{ color: tempColor(temps[i] ?? z.temp) }}>{z.name} {temps[i] ?? z.temp}°</span>)}</div>
+              </div>
+              <button type="button" onClick={() => setSettings(true)} className="min-h-9 shrink-0 rounded-full border border-white/10 px-3 text-sm hover:border-gold/50">הגדרות</button>
+            </div>
+            <button type="button" onClick={open ? closeDoor : () => setOpen(true)} className="min-h-11 rounded-full bg-gold text-sm font-medium text-obsidian transition hover:bg-gold-2">{open ? 'סגירת הדלת' : 'פתיחת הדלת'}</button>
+            <div className="scrollbar-none -mx-1 max-h-[38svh] overflow-y-auto px-1">{ShelfButtons}</div>
+            <p className="text-xs text-mist/80">{open ? 'לחצו על מדף כדי לשלוף אותו החוצה ולראות את הבקבוקים מקרוב.' : 'הדלת נפתחת בלחיצה עליה או על הכפתור.'}</p>
+          </aside>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** The fridges this person owns: switch between them, or add another. */
+function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
+  const { s, dispatch } = useCellar()
+  const { setSettings, say } = useUi()
+  return (
+    <div className={`-mx-1 flex items-center gap-1.5 px-1 pb-0.5 ${compact ? 'scrollbar-none overflow-x-auto' : 'flex-wrap'}`} role="tablist" aria-label="המקררים שלי">
+      {s.fridges.map(f => {
+        const on = f.id === s.active
+        const m = coolerById(f.modelId)
+        return (
+          <button key={f.id} type="button" role="tab" aria-selected={on} onClick={() => { if (!on) { dispatch({ t: 'fridge-switch', id: f.id }); say(f.name) } }}
+            className={`relative flex ${compact ? 'min-h-11' : 'min-h-9'} shrink-0 items-center gap-2 rounded-full border px-3 text-sm transition ${on ? 'border-gold/60 text-alabaster' : 'border-white/10 text-alabaster/70 hover:border-white/25'}`}>
+            {on && <motion.span layoutId={compact ? 'fridge-on-c' : 'fridge-on'} className="absolute inset-0 rounded-full bg-gold/10" />}
+            <span className="relative block h-4 rounded-[2px] border border-current/60" style={{ aspectRatio: m.aspect }} />
+            <span className="relative max-w-36 truncate">{f.name}</span>
+            <span className="num relative text-xs text-mist">{f.bottles.length}</span>
+          </button>
+        )
+      })}
+      <button type="button" onClick={() => setSettings('add')} className={`flex ${compact ? 'min-h-11' : 'min-h-9'} shrink-0 items-center gap-1 rounded-full border border-dashed border-white/20 px-3 text-sm text-mist hover:border-gold/60 hover:text-gold-2`}>+ מקרר</button>
+    </div>
+  )
+}
+
+function CellarDetails() {
+  const { s, wine } = useCellar()
+  const { select, setPicker, openScanner } = useUi()
+  const model = coolerById(s.modelId)
+  const wines = s.bottles.map(b => ({ b, w: wine(b.wineId)! })).filter(x => x.w)
+  const byType = useMemo(() => {
+    const m = new Map<WineType, number>()
+    wines.forEach(({ w }) => m.set(w.type, (m.get(w.type) ?? 0) + 1))
+    return [...m.entries()].sort((a, b) => b[1] - a[1])
+  }, [wines])
+  const alerts = wines.filter(({ w }) => ['soon', 'past'].includes(status(w)))
+  const seenAlert = new Set<string>()
+  const waiting = wines.filter(({ b }) => !b.slot)
+
+  return (
+    <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 lg:grid-cols-2">
+      <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length} בקבוקים</span>}>
+        {alerts.length ? (
+          <ul className="grid gap-1">
+            {alerts.filter(({ w }) => !seenAlert.has(w.id) && seenAlert.add(w.id)).map(({ b, w }, i) => {
+              const st: Status = status(w)
+              return (
+                <motion.li key={b.uid} initial={{ opacity: 0, x: 40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05, type: 'spring', stiffness: 140, damping: 20 }}>
+                  <button type="button" onClick={() => select(b.uid)} className="flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-white/[0.04]">
+                    <BottleImage wine={w} className="h-14 w-auto shrink-0" />
+                    <span className="min-w-0 flex-1"><span className="block truncate">{w.name} <span className="num text-mist">{w.vintage}</span></span>
+                      <span className="num block text-xs text-mist">שיא עד {w.peakTo} · לשתות עד {w.drinkTo}</span></span>
+                    <span className="shrink-0 text-xs" style={{ color: STATUS[st].color }}>{STATUS[st].label}</span>
+                  </button>
+                </motion.li>
+              )
+            })}
+          </ul>
+        ) : <p className="text-mist">אין בקבוקים שעומדים לצאת מחלון השתייה.</p>}
+      </Panel>
+
+      <div className="grid content-start gap-5">
+        {waiting.length > 0 && (
+          <Panel title="ממתינים במגש" aside={<span className="num text-sm text-mist">{waiting.length}</span>}>
+            <p className="mb-3 text-sm text-mist">אין להם מקום במקרר הנוכחי. לחצו על מקום פנוי במדף כדי להניח אותם.</p>
+            <div className="flex flex-wrap gap-3">
+              {waiting.map(({ b, w }) => (
+                <motion.button key={b.uid} layoutId={`bottle-${b.uid}`} type="button" onClick={() => select(b.uid)} whileHover={{ y: -6 }} className="h-20" aria-label={w.name}>
+                  <BottleImage wine={w} className="h-full w-auto" />
+                </motion.button>
+              ))}
+            </div>
+          </Panel>
+        )}
+        <Panel title="מה יש במרתף" delay={0.08}>
+          {!wines.length && (
+            <div className="mb-4">
+              <p className="text-alabaster/85">המקרר עוד ריק. מוסיפים בקבוק בסריקה של התווית, או בהקלדה של השם והבציר.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <MagneticButton variant="gold" onClick={() => openScanner()}>סריקת תווית</MagneticButton>
+                <MagneticButton variant="ghost" onClick={() => openScanner(null, 'manual')}>הקלדה ידנית</MagneticButton>
+              </div>
+            </div>
+          )}
+          <ul className="grid gap-3">
+            {byType.map(([t, n]) => (
+              <li key={t} className="grid grid-cols-[4.5em_minmax(0,1fr)_2em] items-center gap-3 text-sm">
+                <span>{TYPE_LABEL[t]}</span>
+                <span className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+                  <motion.span className="block h-full rounded-full" style={{ background: TYPE_COLOR[t] }} initial={{ width: 0 }} whileInView={{ width: `${(n / wines.length) * 100}%` }} viewport={{ once: true }} transition={{ type: 'spring', stiffness: 60, damping: 16 }} />
+                </span>
+                <span className="num text-end text-mist">{n}</span>
+              </li>
+            ))}
+          </ul>
+          {wines.length > 0 && <div className="mt-5 flex flex-wrap gap-2">
+            <MagneticButton variant="ghost" onClick={() => {
+              const occ = new Set(s.bottles.filter(b => b.slot).map(b => `${b.slot!.shelf}:${b.slot!.idx}`))
+              for (let i = 0; i < model.shelves.length; i++) for (let j = 0; j < model.shelves[i].slots; j++) if (!occ.has(`${i}:${j}`)) { setPicker({ shelf: i, idx: j }); return }
+            }}>הוספת בקבוק</MagneticButton>
+          </div>}
+        </Panel>
+      </div>
+    </section>
+  )
+}
+
+/** One word of a heading that lights up as the heading scrolls into view. */
+function Word({ p, from, to, children }: { p: MotionValue<number>; from: number; to: number; children: string }) {
+  const o = useTransform(p, [from, to], [0.14, 1])
+  const y = useTransform(p, [from, to], [18, 0])
+  const blur = useTransform(p, [from, to], ['blur(6px)', 'blur(0px)'])
+  return <motion.span style={{ opacity: o, y, filter: blur }} className="inline-block">{children}&nbsp;</motion.span>
+}
+
+function SectionHead({ id, title: he, sub }: { id: string; title: string; sub: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const title = tr(he)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.95', 'start 0.45'] })
+  const words = title.split(' ')
+  const subO = useTransform(scrollYProgress, [0.6, 1], [0, 1])
+  const line = useTransform(scrollYProgress, [0, 1], [0, 1])
+  return (
+    <div id={id} ref={ref} className="mb-8 scroll-mt-20">
+      <motion.div style={{ scaleX: line }} className="mb-5 h-px w-40 origin-left rtl:origin-right bg-gradient-to-r rtl:bg-gradient-to-l from-gold-2 to-transparent" />
+      <h2 className="font-display text-[clamp(36px,5.5vw,72px)] leading-[1.02]">
+        {words.map((w, i) => <Word key={i} p={scrollYProgress} from={i / words.length * 0.8} to={i / words.length * 0.8 + 0.3}>{w}</Word>)}
+      </h2>
+      <motion.p style={{ opacity: subO }} className="mt-3 max-w-2xl text-lg text-mist">{sub}</motion.p>
+    </div>
+  )
+}
+
+/** The chosen language follows the account; the page is rebuilt once its dictionary is ready. */
+function Language({ children }: { children: (key: string) => React.ReactNode }) {
+  const { s } = useCellar()
+  const [ready, setReady] = useState<string>('he')
+  useEffect(() => { const l = s.lang ?? 'he'; setLanguage(l).then(() => setReady(l)) }, [s.lang])
+  return <>{children(ready)}</>
+}
+
+function Footer() {
+  const { account, s } = useCellar()
+  if (!s.fridges.length) return null
+  return (
+    <footer className="border-t border-white/[0.06] px-4 py-8 text-center text-sm text-mist">
+      <span className="font-display text-gold-2" dir="ltr">Cuvée</span> · נתוני הבקבוקים, חלונות השתייה ומפרטי המקררים הם הערכות · {account.status === 'local' ? 'הנתונים נשמרים בדפדפן הזה' : 'הנתונים נשמרים בחשבון שלך ומסונכרנים בין המכשירים'}
+      <div className="mt-2 text-xs opacity-70" dir="ltr" data-no-tr>Vineyard photo: Jon Rawlinson, Sonoma (CC BY 2.0, via Open Images)</div>
+    </footer>
+  )
+}
+
+export default function App() {
+  return (
+    <AuthGate>
+      <Cellar />
+    </AuthGate>
+  )
+}
+
+function Cellar() {
+  const { s } = useCellar()
+  return (
+      <UiProvider>
+        <Ambient />
+        <Language>{lang => !s.fridges.length ? <Onboarding key={lang} /> : <>
+        <Header />
+        <main key={lang}>
+          <HeroStage />
+          <CellarSection />
+          <CellarDetails />
+          <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
+            <SectionHead id="sommelier" title="אלכס, הסומלייה האישי" sub="שואלים אותו כל שאלה על היין. ממליץ מה לפתוח מתוך המקרר לפי הארוחה והאווירה, לומד מהדירוגים שלך מה כדאי לקנות, ומסמן סגנונות שפחות אהבת." />
+            <SommelierPanel />
+          </section>
+          <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
+            <SectionHead id="journal" title="היסטוריית טעימות" sub="כל בקבוק שנפתח, עם ארומה, גוף וטאנינים, חמיצות, סיומת וציון מ־100." />
+            <TastingJournal />
+          </section>
+        </main>
+        </>}</Language>
+        <Footer />
+        {s.fridges.length > 0 && <>
+          <LabelScannerModal />
+          <PlaceBottleSheet />
+          <WineStory />
+          <CoolerSettingsSheet />
+        </>}
+        <Bursts />
+        <Toast />
+      </UiProvider>
+  )
+}

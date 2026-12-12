@@ -1,0 +1,363 @@
+import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Bottle, Wine, WineType } from '../lib/types'
+import { coolerById } from '../data/modelsData'
+import { MEALS, STATUS, TYPE_LABEL, YEAR, bestZone, freeSlot, ils, key, occupancy, status } from '../lib/logic'
+import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
+import { useCellar } from '../lib/store'
+import { useUi } from '../lib/ui'
+import { BottleImage } from './BottleImage'
+import { Sheet } from './Sheet'
+import { TastingForm } from './TastingForm'
+
+const ACCENT: Record<WineType, string> = { red: '#7a1426', white: '#7d6316', rose: '#b4475a', sparkling: '#6a5520', dessert: '#94520f' }
+const INK = '#241713'
+
+function useViewport() {
+  const [v, setV] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
+  useEffect(() => {
+    const f = () => setV({ w: window.innerWidth, h: window.innerHeight })
+    window.addEventListener('resize', f)
+    return () => window.removeEventListener('resize', f)
+  }, [])
+  return v
+}
+
+/** Split a name into at most two balanced lines. */
+function lines(name: string) {
+  const w = name.split(' ')
+  if (w.length < 2) return [name]
+  let best = 1, diff = Infinity
+  for (let i = 1; i < w.length; i++) {
+    const d = Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length)
+    if (d < diff) { diff = d; best = i }
+  }
+  return [w.slice(0, best).join(' '), w.slice(best).join(' ')]
+}
+
+function Scale({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="grid grid-cols-[6.5em_minmax(0,1fr)] items-center gap-4">
+      <span className="text-[15px]" style={{ color: INK }}>{label}</span>
+      <span className="flex gap-1.5" dir="rtl">
+        {[1, 2, 3, 4, 5].map(i => (
+          <motion.span
+            key={i}
+            className="h-2.5 flex-1 rounded-full"
+            initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }}
+            transition={{ delay: i * 0.06, type: 'spring', stiffness: 200, damping: 20 }}
+            style={{ background: i <= value ? color : 'rgb(36 23 19 / .1)', originX: 1 }}
+          />
+        ))}
+      </span>
+    </div>
+  )
+}
+
+function Story({ b, w }: { b: Bottle; w: Wine }) {
+  const { select, setRating, say, flash, burstAtBottle } = useUi()
+  const { s, dispatch, temps } = useCellar()
+  const model = coolerById(s.modelId)
+  const scroller = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const live = useRef<LiveBottle | null>(null)
+  const [ready, setReady] = useState(false)
+  const [sure, setSure] = useState(false)
+  const vp = useViewport()
+  const mobile = vp.w < 1024
+  const accent = ACCENT[w.type]
+
+  // reveal from where the bottle sits in the cooler
+  const [origin, setOrigin] = useState('50% 50%')
+  useLayoutEffect(() => {
+    const el = document.querySelector(`[data-bottle="${b.uid}"]`) ?? document.querySelector('[data-story-origin]')
+    if (el) { const r = el.getBoundingClientRect(); setOrigin(`${r.left + r.width / 2}px ${r.top + r.height / 2}px`) }
+  }, [b.uid])
+
+  const { scrollYProgress } = useScroll({ container: scroller })
+  const p = useSpring(scrollYProgress, { stiffness: 110, damping: 26, restDelta: 0.0005 })
+
+  useEffect(() => {
+    let on = true
+    if (!canvas.current || w.cutout) return
+    createLiveBottle(canvas.current, w).then(l => {
+      if (!on) { l.dispose(); return }
+      live.current = l
+      l.setRotation(-0.25)
+      setReady(true)
+    }).catch(() => null)
+    return () => { on = false; live.current?.dispose(); live.current = null }
+  }, [w])
+  const photoTurn = useTransform(p, [0, 1], [-8, 352])
+  const photoRot = useTransform(photoTurn, v => Math.sin((v * Math.PI) / 180) * 16)
+  useMotionValueEvent(p, 'change', v => { live.current?.setRotation(-0.25 + v * Math.PI * 2); live.current?.setTilt(Math.sin(v * Math.PI * 2) * 0.05) })
+
+  // phones: the bottle steps aside to the empty margin and stays solid, like on desktop
+  const bottleW = vp.h * 0.68 * 0.38
+  const parkS = 0.5
+  const park = mobile ? Math.round(bottleW * parkS + 18) : 0
+  const shift = -(vp.w / 2 - (bottleW * parkS) / 2 - 8)
+  const x = useTransform(p, [0, 0.16, 0.3, 0.5, 0.72, 1], mobile ? [0, 0, shift, shift, shift, shift] : [0, 0, 0, -0.25 * vp.w, -0.25 * vp.w, 0.25 * vp.w])
+  const scale = useTransform(p, [0, 0.16, 0.3, 0.6, 1], mobile ? [1, 1, parkS, parkS, parkS] : [1, 0.94, 0.9, 0.86, 0.82])
+  const bar = useTransform(p, [0, 1], [0, 1])
+
+  const nameLines = lines(w.name)
+  const longest = Math.max(...nameLines.map(l => l.length))
+  const titlePx = Math.max(46, Math.min(230, (vp.w * 0.94) / (longest * 0.56)))
+  const word2Px = Math.max(80, Math.min(300, vp.w * 0.24))
+
+  const st = STATUS[status(w)]
+  const zi = bestZone(model, w, temps)
+  const here = b.slot ? model.shelves[b.slot.shelf]?.zone ?? null : null
+  const mine = s.journal.filter(t => t.wineId === w.id)
+  const aromas = w.notes.split(/[,.]/).map(t => t.trim()).filter(t => t && t.length < 28).slice(0, 4)
+
+  const relocate = () => {
+    const taken = new Set(occupancy(s.bottles).keys())
+    if (b.slot) taken.delete(key(b.slot))
+    const to = freeSlot(model, taken, zi)
+    if (!to) { say('אין מקום פנוי באזור המומלץ'); return }
+    dispatch({ t: 'move', uid: b.uid, to })
+    select(null)
+    setTimeout(() => { burstAtBottle(b.uid); flash(b.uid) }, 700)
+    say(`הועבר ל${model.zones[zi].name}, מדף ${to.shelf + 1}`)
+  }
+
+  const specs: [string, string][] = [
+    ['אלכוהול', `${w.abv}%`], ['בציר', String(w.vintage)], ['בשיאו', `${w.peakFrom}–${w.peakTo}`],
+    ['הגשה', `${w.serveTemp}°C`], ['דקנטציה', w.decant ? `${w.decant} דק׳` : 'ללא'], ['מחיר', w.price ? ils(w.price) : '—'],
+  ]
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-[66]"
+      initial={{ clipPath: `circle(0% at ${origin})` }}
+      animate={{ clipPath: `circle(150% at ${origin})` }}
+      exit={{ clipPath: `circle(0% at ${origin})`, transition: { duration: 0.55, ease: [0.6, 0, 0.4, 1] } }}
+      transition={{ duration: 0.85, ease: [0.7, 0, 0.2, 1] }}
+      style={{ backgroundColor: '#efe7da', backgroundImage: 'radial-gradient(rgb(36 23 19 / .045) 1px, transparent 1px), radial-gradient(120% 80% at 50% 0%, rgb(255 255 255 / .55), transparent 60%)', backgroundSize: '3px 3px, 100% 100%', color: INK }}
+      role="dialog" aria-modal="true" aria-label={w.name}
+    >
+      {/* top bar */}
+      <div className="absolute inset-x-0 top-0 z-30 grid h-16 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 backdrop-blur-md sm:px-8" style={{ background: 'rgb(239 231 218 / .96)' }}>
+        <div className="min-w-0 truncate text-sm"><span className="font-semibold tracking-wide" style={{ color: accent }}>{w.winery}</span><span className="hidden opacity-60 sm:inline"> · {w.region}</span></div>
+        <div className="font-display text-xl" dir="ltr" style={{ color: accent }}>Cuvée</div>
+        <button type="button" onClick={() => select(null)} aria-label="סגירה" className="flex h-11 w-11 items-center justify-center justify-self-end rounded-full border border-[#241713]/15 bg-white/40 text-lg transition-colors hover:bg-white/70">✕</button>
+        <motion.div className="absolute inset-x-0 bottom-0 h-[2px] origin-left rtl:origin-right" style={{ scaleX: bar, background: accent }} />
+      </div>
+
+      <div ref={scroller} data-story-scroll className="h-full overflow-y-auto overscroll-contain">
+        {/* sticky stage with the live 3D bottle */}
+        <div className="pointer-events-none sticky top-0 z-10 flex h-svh items-center justify-center">
+          <motion.div style={{ x, scale }} className="relative">
+            {w.cutout ? (
+              <div className="flex items-end justify-center [perspective:900px]" style={{ height: mobile ? '68svh' : '82svh', width: mobile ? 'calc(68svh * .38)' : 'calc(86svh * .38)' }}>
+                <motion.img src={w.cutout} alt="" style={{ rotateY: photoRot }} className="max-h-full max-w-full object-contain drop-shadow-[0_30px_30px_rgb(40_20_10/.35)]" />
+              </div>
+            ) : (
+              <canvas ref={canvas} className="block" style={{ height: mobile ? '68svh' : '86svh', width: mobile ? 'calc(68svh * .38)' : 'calc(86svh * .38)' }} />
+            )}
+            <AnimatePresence>
+              {!ready && !w.cutout && (
+                <motion.div exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="absolute inset-0 flex items-center justify-center">
+                  <BottleImage wine={w} className="h-[84%]" />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        </div>
+
+        <div className="relative z-0 -mt-[100svh]">
+          {/* 1 · the name, huge, behind the bottle */}
+          <section className={`relative flex min-h-svh flex-col items-center px-4 pb-10 text-center ${mobile ? 'justify-start pt-[84px]' : 'justify-center pt-16'}`}>
+            <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, type: 'spring', stiffness: 80, damping: 18 }}>
+              {nameLines.map((l, i) => (
+                <div key={i} className="font-display font-black leading-[0.9] tracking-tight" style={{ fontSize: titlePx, color: accent }}>{l}</div>
+              ))}
+            </motion.div>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }} className="absolute inset-x-0 bottom-8 flex flex-col items-center gap-2 text-sm">
+              <span className="num tracking-wide">{TYPE_LABEL[w.type]} · {w.varietal} · {w.vintage}</span>
+              <span className="flex items-center gap-2 opacity-60">גללו לסיפור של היין <motion.span animate={{ y: [0, 6, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>↓</motion.span></span>
+            </motion.div>
+          </section>
+
+          {/* 2 · spec sheet around the bottle */}
+          <section style={{ paddingLeft: park || undefined }} className="relative grid min-h-svh items-center gap-8 px-5 py-24 lg:grid-cols-[minmax(0,1fr)_30vw_minmax(0,1fr)] lg:px-[5vw]">
+            <motion.div initial={{ opacity: 0, x: 40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.4 }} transition={{ type: 'spring', stiffness: 70, damping: 18 }}>
+              <div className="mb-3 text-sm font-semibold tracking-wide" style={{ color: accent }}>{w.winery}</div>
+              <h2 className="font-display text-[clamp(30px,3.4vw,46px)] font-bold leading-[1.1] [text-wrap:balance]">{w.name.split(' ').map((x, i) => <span key={i} className="whitespace-nowrap">{i ? ' ' : ''}{x}</span>)}</h2>
+              <p className="mt-5 max-w-[34ch] font-display text-[clamp(19px,1.6vw,23px)] leading-relaxed">{w.notes}</p>
+              <dl className="mt-6 grid max-w-[34ch] grid-cols-2 gap-x-6 gap-y-3 text-[15px]">
+                <div><dt className="opacity-60">זן</dt><dd>{w.varietal}</dd></div>
+                <div><dt className="opacity-60">אזור</dt><dd>{w.region}, {w.country}</dd></div>
+              </dl>
+            </motion.div>
+            <div className="hidden lg:block" />
+            <div className="w-full max-w-md justify-self-center lg:justify-self-stretch">
+            <motion.dl
+              initial="h" whileInView="v" viewport={{ once: true, amount: 0.4 }} variants={{ v: { transition: { staggerChildren: 0.07 } } }}
+              className="grid w-full grid-cols-2 border-t border-r" style={{ borderColor: 'rgb(36 23 19 / .25)' }}
+            >
+              {specs.map(([k, v]) => (
+                <motion.div key={k} variants={{ h: { opacity: 0, y: 16 }, v: { opacity: 1, y: 0 } }} className="min-w-0 border-b border-l p-4 [container-type:inline-size]" style={{ borderColor: 'rgb(36 23 19 / .25)' }}>
+                  <dt className="text-xs opacity-60">{k}</dt>
+                  <dd className="num mt-1.5 overflow-hidden font-display font-bold leading-none whitespace-nowrap" style={{ fontSize: `min(40px, ${Math.round(94 / Math.max(3.2, v.length * 0.6))}cqw)` }}>
+                    {/[א-ת]/.test(v) ? v : <bdi dir="ltr">{v}</bdi>}
+                  </dd>
+                </motion.div>
+              ))}
+            </motion.dl>
+            {w.market && (
+              <p className="mt-3 text-[13px] leading-relaxed opacity-75">
+                {w.market.estimate ? 'מחיר שוק משוער' : 'מחיר מדף'} לפי אלכס · {w.market.url ? <a href={w.market.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{w.market.store}</a> : w.market.store} · <span className="num">{w.market.at.split('-').reverse().join('/')}</span>
+                {w.market.newVintage ? <> · על המדפים עכשיו בציר <span className="num">{w.market.newVintage}</span>{w.market.newPrice ? <> ב־<span className="num">{ils(w.market.newPrice)}</span></> : null}</> : null}
+              </p>
+            )}
+            </div>
+          </section>
+
+          {/* 3 · mouthfeel: structure, aromas, pairings */}
+          <section style={{ paddingLeft: park || undefined }} className="relative min-h-svh px-5 py-24 lg:px-[5vw]">
+            <div aria-hidden className="pointer-events-none select-none text-center font-display font-black leading-none tracking-tight opacity-90" style={{ fontSize: word2Px, color: accent }}>בפה</div>
+            <div className="grid gap-10 lg:grid-cols-2">
+              <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ type: 'spring', stiffness: 70, damping: 18 }} className="relative z-20 max-w-xl">
+                <h3 className="mb-5 text-sm font-semibold tracking-wide" style={{ color: accent }}>מבנה</h3>
+                <div className="grid gap-3.5">
+                  <Scale label="גוף" value={w.body} color={accent} />
+                  <Scale label="טאנינים" value={w.tannin} color={accent} />
+                  <Scale label="חמיצות" value={w.acidity} color={accent} />
+                  <Scale label="מתיקות" value={w.sweetness} color={accent} />
+                  <Scale label="עץ" value={w.oak} color={accent} />
+                </div>
+                {aromas.length > 0 && (
+                  <>
+                    <h3 className="mt-9 mb-3 text-sm font-semibold tracking-wide" style={{ color: accent }}>באף ובחך</h3>
+                    <ul className="flex flex-wrap gap-2">{aromas.map(a => <li key={a} className="rounded-full border px-3.5 py-1.5 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .2)' }}>{a}</li>)}</ul>
+                  </>
+                )}
+                <h3 className="mt-9 mb-3 text-sm font-semibold tracking-wide" style={{ color: accent }}>מתאים במיוחד ל</h3>
+                <ul className="flex flex-wrap gap-2">{w.pairings.map(pp => <li key={pp} className="rounded-full px-3.5 py-1.5 text-[15px] text-white" style={{ background: accent }}>{MEALS.find(m => m.id === pp)?.label ?? 'אפריטיף'}</li>)}</ul>
+              </motion.div>
+            </div>
+          </section>
+
+          {/* 4 · in your cellar */}
+          <section style={{ paddingLeft: park || undefined }} className="relative min-h-svh px-5 py-24 lg:px-[5vw]">
+            <div className="grid gap-10 lg:grid-cols-2">
+              <div className="hidden lg:block" />
+              <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ type: 'spring', stiffness: 70, damping: 18 }} className="relative z-20">
+                <h2 className="font-display text-[clamp(34px,4vw,56px)] font-bold leading-[1.05]">במרתף שלך</h2>
+                <p className="num mt-3 text-lg">
+                  {b.slot ? <>מדף {b.slot.shelf + 1} · תא {b.slot.idx + 1} · {model.zones[here!]?.name} ({temps[here!]}°C)</> : 'ממתין במגש, עדיין בלי מקום במקרר'}
+                </p>
+
+                <div className="mt-8">
+                  <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-semibold" style={{ color: accent }}>חלון שתייה</span>
+                    <span className="text-sm font-semibold" style={{ color: st.color === '#d4af37' ? '#8a6a12' : st.color }}>{st.label}</span>
+                  </div>
+                  <TimelineLight w={w} accent={accent} />
+                </div>
+
+                {here !== null && here !== zi && (
+                  <p className="mt-6 rounded-2xl border px-4 py-3 text-[15px]" style={{ borderColor: 'rgb(122 20 38 / .3)', background: 'rgb(122 20 38 / .06)' }}>
+                    אלכס ממליץ על {model.zones[zi].name} ({temps[zi]}°C) ולא על {model.zones[here].name}.
+                  </p>
+                )}
+
+                {mine.length > 0 && (
+                  <div className="mt-8">
+                    <div className="mb-2 text-sm font-semibold" style={{ color: accent }}>הטעימות שלך מהיין הזה</div>
+                    <ul className="divide-y" style={{ borderColor: 'rgb(36 23 19 / .15)' }}>
+                      {mine.map(t => (
+                        <li key={t.id} className="flex items-baseline justify-between gap-4 py-2.5">
+                          <span className="min-w-0 text-[15px]">{t.notes || t.pairing}</span>
+                          <span className="num shrink-0 font-display text-2xl font-bold" style={{ color: accent }}>{t.score}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="mt-9 flex flex-wrap gap-2">
+                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => setRating(b.uid)} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>פתחנו את הבקבוק · דירוג</motion.button>
+                  {here !== zi && <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={relocate} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>להעביר לאזור המומלץ</motion.button>}
+                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (!sure) { setSure(true); return } dispatch({ t: 'remove', uid: b.uid }); select(null); say(`${w.name} הוסר מהמקרר`) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
+                </div>
+                {s.fridges.length > 1 && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2 text-[15px]">
+                    <span className="opacity-70">להעביר למקרר אחר:</span>
+                    {s.fridges.filter(f => f.id !== s.active).map(f => (
+                      <motion.button key={f.id} whileTap={{ scale: 0.96 }} type="button" onClick={() => { dispatch({ t: 'to-fridge', uid: b.uid, fridgeId: f.id }); select(null); say(`${w.name} הועבר ל${f.name}`) }}
+                        className="min-h-10 rounded-full border px-4" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{f.name}</motion.button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+function TimelineLight({ w, accent }: { w: Wine; accent: string }) {
+  const start = Math.min(w.vintage, YEAR - 1), end = Math.max(w.drinkTo + 1, YEAR + 1)
+  const pos = (y: number) => ((y - start) / (end - start)) * 100
+  return (
+    <div dir="ltr">
+      <div className="relative h-10">
+        <div className="absolute inset-x-0 top-4 h-1.5 rounded-full" style={{ background: 'rgb(36 23 19 / .1)' }} />
+        <motion.div className="absolute top-3 h-3.5 rounded-full" initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ type: 'spring', stiffness: 70, damping: 18 }}
+          style={{ left: `${pos(w.peakFrom)}%`, width: `${pos(w.peakTo) - pos(w.peakFrom)}%`, background: accent, originX: 0 }} />
+        <div className="absolute top-4 h-1.5 rounded-full" style={{ left: `${pos(w.drinkFrom)}%`, width: `${pos(w.peakFrom) - pos(w.drinkFrom)}%`, background: 'rgb(36 23 19 / .25)' }} />
+        <div className="absolute top-4 h-1.5 rounded-full" style={{ left: `${pos(w.peakTo)}%`, width: `${pos(w.drinkTo) - pos(w.peakTo)}%`, background: 'rgb(36 23 19 / .25)' }} />
+        <div className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${pos(YEAR)}%` }}>
+          <span className="h-[30px] w-[2px]" style={{ background: INK }} />
+        </div>
+      </div>
+      <div className="num flex justify-between text-sm opacity-70"><span>{start}</span><span>{end}</span></div>
+      {/* own line, right-to-left, with the year range isolated so it never reads backwards */}
+      <div dir="rtl" className="num mt-2 text-sm font-semibold" style={{ color: accent }}>שיא <bdi dir="ltr">{w.peakFrom}–{w.peakTo}</bdi> · היום {YEAR}</div>
+    </div>
+  )
+}
+
+/** Opens the bottle's story; also hosts the rating sheet. */
+export function WineStory() {
+  const { selected, select, rating, setRating, say } = useUi()
+  const { s, wine, dispatch } = useCellar()
+  const b = s.bottles.find(x => x.uid === selected)
+  const w = b && wine(b.wineId)
+  const rb = s.bottles.find(x => x.uid === rating)
+  const rw = rb && wine(rb.wineId)
+
+  useEffect(() => {
+    if (!selected) return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !rating && select(null)
+    window.addEventListener('keydown', k)
+    const o = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = o }
+  }, [selected, select, rating])
+
+  return (
+    <>
+      <AnimatePresence>{b && w && <Story key={b.uid} b={b} w={w} />}</AnimatePresence>
+      <Sheet open={!!rw} onClose={() => setRating(null)} label="כרטיס טעימה" wide>
+        {rb && rw && (
+          <div className="p-5 sm:p-7">
+            <h2 className="mb-1 font-display text-3xl">כרטיס טעימה</h2>
+            <p className="mb-5 text-mist">{rw.name} {rw.vintage}</p>
+            <TastingForm wine={rw} submitLabel="שמירה והוצאה מהמקרר" onSave={t => {
+              dispatch({ t: 'taste', tasting: t, openUid: rb.uid })
+              setRating(null); select(null)
+              say(`נשמר ביומן הטעימות · ${t.score} נק׳`)
+            }} />
+          </div>
+        )}
+      </Sheet>
+    </>
+  )
+}

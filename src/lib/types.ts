@@ -1,0 +1,131 @@
+import type { LabelSpec } from './labelSpec'
+
+export type WineType = 'red' | 'white' | 'rose' | 'sparkling' | 'dessert'
+export type BottleShape = 'bordeaux' | 'burgundy' | 'champagne' | 'flute'
+export type Pairing =
+  | 'beef' | 'lamb' | 'poultry' | 'fish' | 'seafood' | 'pasta'
+  | 'cheese' | 'spicy' | 'veg' | 'dessert' | 'aperitif'
+
+export interface Wine {
+  id: string
+  name: string          // Hebrew display name
+  nameEn: string
+  winery: string
+  country: string
+  region: string
+  varietal: string
+  vintage: number
+  type: WineType
+  abv: number
+  price: number         // ₪, approximate
+  /** where the price was last checked against the Israeli market */
+  market?: { price: number; store: string; url: string; at: string; estimate?: boolean; newVintage?: number; newPrice?: number }
+  drinkFrom: number
+  peakFrom: number
+  peakTo: number
+  drinkTo: number
+  serveTemp: number     // °C
+  decant: number        // minutes
+  body: number          // 1–5
+  tannin: number        // 1–5
+  acidity: number       // 1–5
+  sweetness: number     // 1–5
+  oak: number           // 1–5
+  notes: string
+  pairings: Pairing[]
+  capsule: string       // foil colour
+  label: string         // label colour
+  glass: string         // glass colour
+  shape: BottleShape
+  custom?: boolean
+  photo?: string        // label photo (data URL) uploaded by the user
+  cutout?: string       // the whole bottle cut out of the user's photo (transparent PNG/WebP data URL)
+  wineryEn?: string
+  /** the front label's design (sample wines: data/labels.ts; others: from Claude) */
+  labelSpec?: LabelSpec
+}
+
+export interface Slot { shelf: number; idx: number }
+
+export interface Bottle {
+  uid: string
+  wineId: string
+  slot: Slot | null
+  addedAt: number
+}
+
+export interface Shelf {
+  slots: number
+  material: 'oak' | 'beech' | 'steel'
+  zone: number          // index into zones
+  display?: boolean     // presentation shelf (bottles shown upright)
+}
+
+export interface Zone {
+  name: string
+  min: number
+  max: number
+  temp: number
+  types: WineType[]
+  hue: 'cool' | 'warm' | 'neutral'
+}
+
+export interface CoolerModel {
+  id: string
+  brand: string
+  model: string
+  family: string
+  capacity: number
+  install: string
+  heightCm: number
+  aspect: number        // width / height of the cabinet
+  door: 'glass' | 'glass-black' | 'steel-glass'
+  zones: Zone[]
+  shelves: Shelf[]
+}
+
+export interface Tasting {
+  id: string
+  wineId: string
+  date: string          // YYYY-MM-DD
+  aroma: number         // 1–10
+  body: number
+  acidity: number
+  finish: number
+  score: number         // 50–100
+  pairing: string
+  notes: string
+}
+
+export interface Fridge {
+  id: string
+  name: string
+  modelId: string
+  temps: number[]
+  bottles: Bottle[]
+}
+
+export type Lang = 'he' | 'en' | 'fr' | 'es' | 'it' | 'de' | 'ru' | 'ar'
+
+/** What is saved (in this browser and, when signed in, in the account). */
+export interface Saved {
+  v: 2
+  fridges: Fridge[]
+  active: string
+  customWines: Wine[]
+  customModels: CoolerModel[]
+  journal: Tasting[]
+  lang?: Lang
+  /** Alex's latest market prices, by wine id */
+  prices?: Record<string, NonNullable<Wine['market']>>
+  /** the label every bottle without a scanned label wears */
+  house?: import('./house').House
+  updatedAt: number
+}
+
+/** The saved state plus a view of the fridge on screen. */
+export interface CellarState extends Saved {
+  modelId: string
+  bottles: Bottle[]
+  zoneTemps: Record<string, number[]>
+}

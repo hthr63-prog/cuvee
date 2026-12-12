@@ -1,0 +1,215 @@
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { houseSpec, normHouse, type House } from './house'
+import type { Bottle, CellarState, CoolerModel, Fridge, Lang, Saved, Slot, Tasting, Wine } from './types'
+import { COOLERS, coolerById, registerModels } from '../data/modelsData'
+import { MARKET, WINES } from '../data/winesData'
+import { fitToModel, key, uid } from './logic'
+import { startFireSync, startSync, type Account } from './sync'
+import type { Me } from './auth'
+
+
+type Action =
+  | { t: 'model'; id: string }
+  | { t: 'temp'; zone: number; value: number }
+  | { t: 'move'; uid: string; to: Slot }
+  | { t: 'add'; wine: Wine; slot: Slot | null; count?: number; uid?: string }
+  | { t: 'remove'; uid: string }
+  | { t: 'taste'; tasting: Tasting; openUid?: string }
+  | { t: 'fridge-add'; modelId: string; name: string }
+  | { t: 'fridge-switch'; id: string }
+  | { t: 'fridge-rename'; id: string; name: string }
+  | { t: 'fridge-remove'; id: string }
+  | { t: 'to-fridge'; uid: string; fridgeId: string }
+  | { t: 'model-add'; model: CoolerModel; use?: boolean }
+  | { t: 'lang'; lang: Lang }
+  | { t: 'load'; saved: Saved }
+  | { t: 'images'; images: Record<string, Pick<Wine, 'photo' | 'cutout'>> }
+  | { t: 'prices'; prices: NonNullable<Saved['prices']> }
+  | { t: 'house'; house: House }
+  | { t: 'reset' }
+
+export const allWines = (s: Pick<Saved, 'customWines'>) => [...WINES, ...s.customWines]
+// the same wine object back for the same inputs, so bottles don't redraw on every render
+const dressed = new WeakMap<Wine, { key: string; w: Wine }>()
+const findWine = (s: Pick<Saved, 'customWines' | 'prices' | 'house'>) => (id: string) => {
+  const w = s.customWines.find(w => w.id === id) ?? WINES.find(w => w.id === id) ?? MARKET.find(w => w.id === id)
+  if (!w) return w
+  const m = s.prices?.[id]
+  const h: House = normHouse(s.house)
+  const key = `${h.style}|${h.lang}|${m ? JSON.stringify(m) : ''}`
+  const hit = dressed.get(w)
+  if (hit?.key === key) return hit.w
+  // scanned bottles keep the photographed label; everything else wears the house label
+  const out: Wine = { ...w, ...(m ? { price: m.price, market: m } : {}), labelSpec: w.photo ? undefined : houseSpec(w, h) }
+  dressed.set(w, { key, w: out })
+  return out
+}
+const defaultTemps = (modelId: string) => coolerById(modelId).zones.map(z => z.temp)
+
+function fit(f: Fridge, s: Pick<Saved, 'customWines'>): Fridge {
+  return { ...f, bottles: fitToModel(f.bottles, coolerById(f.modelId), f.temps, findWine(s)) }
+}
+
+/** A new account starts with nothing: no fridge, no bottles, no journal. */
+export function empty(): Saved {
+  return { v: 2, fridges: [], active: '', customWines: [], customModels: [], journal: [], updatedAt: 0 }
+}
+
+/** Older saves had one fridge. */
+function migrate(raw: unknown): Saved | null {
+  const o = raw as Record<string, unknown> | null
+  if (!o || typeof o !== 'object') return null
+  if (o.v === 2 && Array.isArray(o.fridges)) {
+    const x = o as unknown as Saved
+    return { ...x, customModels: x.customModels ?? [], customWines: x.customWines ?? [], journal: x.journal ?? [] }
+  }
+  if (Array.isArray(o.bottles) && typeof o.modelId === 'string') {
+    const zt = (o.zoneTemps ?? {}) as Record<string, number[]>
+    return {
+      v: 2, active: 'f1', customModels: [], updatedAt: 0,
+      customWines: (o.customWines as Wine[]) ?? [], journal: (o.journal as Tasting[]) ?? [],
+      fridges: [{ id: 'f1', name: 'המקרר שלי', modelId: o.modelId, temps: zt[o.modelId] ?? defaultTemps(o.modelId), bottles: o.bottles as Bottle[] }],
+    }
+  }
+  return null
+}
+
+function initial(ls: string, adopt?: unknown): Saved {
+  try {
+    const raw = localStorage.getItem(ls)
+    const s = migrate(raw ? JSON.parse(raw) : adopt)
+    if (s) { registerModels(s.customModels); return s }
+  } catch { /* storage unavailable: start empty */ }
+  return empty()
+}
+
+function onActive(s: Saved, fn: (f: Fridge) => Fridge): Saved {
+  return { ...s, fridges: s.fridges.map(f => (f.id === s.active ? fn(f) : f)) }
+}
+
+function reduce(s: Saved, a: Action): Saved {
+  switch (a.t) {
+    case 'model':
+      return onActive(s, f => fit({ ...f, modelId: a.id, temps: defaultTemps(a.id) }, s))
+    case 'temp':
+      return onActive(s, f => { const t = [...f.temps]; t[a.zone] = a.value; return { ...f, temps: t } })
+    case 'move':
+      return onActive(s, f => {
+        const from = f.bottles.find(b => b.uid === a.uid)
+        if (!from) return f
+        const other = f.bottles.find(b => b.slot && key(b.slot) === key(a.to))
+        return { ...f, bottles: f.bottles.map(b => (b.uid === a.uid ? { ...b, slot: a.to } : other && b.uid === other.uid ? { ...b, slot: from.slot } : b)) }
+      })
+    case 'add': {
+      const customWines = a.wine.custom && !s.customWines.some(w => w.id === a.wine.id) ? [...s.customWines, a.wine] : s.customWines
+      const add: Bottle[] = Array.from({ length: a.count ?? 1 }, (_, i) => ({ uid: i === 0 && a.uid ? a.uid : uid(), wineId: a.wine.id, slot: i === 0 ? a.slot : null, addedAt: Date.now() + i }))
+      const n = { ...s, customWines }
+      return onActive(n, f => fit({ ...f, bottles: [...f.bottles, ...add] }, n))
+    }
+    case 'remove':
+      return onActive(s, f => ({ ...f, bottles: f.bottles.filter(b => b.uid !== a.uid) }))
+    case 'taste':
+      return onActive({ ...s, journal: [a.tasting, ...s.journal] }, f => (a.openUid ? { ...f, bottles: f.bottles.filter(b => b.uid !== a.openUid) } : f))
+    case 'fridge-add': {
+      const f: Fridge = { id: uid(), name: a.name, modelId: a.modelId, temps: defaultTemps(a.modelId), bottles: [] }
+      return { ...s, fridges: [...s.fridges, f], active: f.id }
+    }
+    case 'fridge-switch':
+      return s.fridges.some(f => f.id === a.id) ? { ...s, active: a.id } : s
+    case 'fridge-rename':
+      return { ...s, fridges: s.fridges.map(f => (f.id === a.id ? { ...f, name: a.name } : f)) }
+    case 'fridge-remove': {
+      if (s.fridges.length < 2) return s
+      const fridges = s.fridges.filter(f => f.id !== a.id)
+      return { ...s, fridges, active: s.active === a.id ? fridges[0].id : s.active }
+    }
+    case 'to-fridge': {
+      const src = s.fridges.find(f => f.bottles.some(b => b.uid === a.uid))
+      const b = src?.bottles.find(x => x.uid === a.uid)
+      if (!src || !b || src.id === a.fridgeId) return s
+      return {
+        ...s, fridges: s.fridges.map(f =>
+          f.id === src.id ? { ...f, bottles: f.bottles.filter(x => x.uid !== a.uid) }
+            : f.id === a.fridgeId ? fit({ ...f, bottles: [...f.bottles, { ...b, slot: null }] }, s) : f),
+      }
+    }
+    case 'model-add': {
+      const customModels = [...s.customModels.filter(m => m.id !== a.model.id), a.model]
+      registerModels(customModels)
+      const n = { ...s, customModels }
+      return a.use ? reduce(n, { t: 'model', id: a.model.id }) : n
+    }
+    case 'lang':
+      return { ...s, lang: a.lang }
+    case 'load': {
+      // keep photos we already have for wines the account copy holds without them
+      const mine = new Map(s.customWines.map(w => [w.id, w]))
+      const customWines = a.saved.customWines.map(w => (w.photo || w.cutout ? w : { ...w, photo: mine.get(w.id)?.photo, cutout: mine.get(w.id)?.cutout }))
+      registerModels(a.saved.customModels ?? [])
+      return { ...migrate(a.saved)!, customWines }
+    }
+    case 'images':
+      return { ...s, customWines: s.customWines.map(w => (a.images[w.id] && !w.cutout && !w.photo ? { ...w, ...a.images[w.id] } : w)) }
+    case 'house':
+      return { ...s, house: a.house }
+    case 'prices':
+      return { ...s, prices: { ...s.prices, ...a.prices } }
+    case 'reset':
+      return { ...empty(), lang: s.lang, house: s.house }
+  }
+}
+
+/** Every change the person makes is stamped, so the newest copy wins between devices. */
+function reducer(s: Saved, a: Action): Saved {
+  const n = reduce(s, a)
+  if (n === s || a.t === 'load' || a.t === 'images') return n
+  return { ...n, updatedAt: Date.now() }
+}
+
+function view(s: Saved): CellarState {
+  const f = s.fridges.find(x => x.id === s.active) ?? s.fridges[0]
+  // no fridge yet: the app shows the first-fridge setup, nothing reads these
+  if (!f) return { ...s, active: '', modelId: COOLERS[0].id, bottles: [], zoneTemps: { [COOLERS[0].id]: defaultTemps(COOLERS[0].id) } }
+  return { ...s, active: f.id, modelId: f.modelId, bottles: f.bottles, zoneTemps: { [f.modelId]: f.temps } }
+}
+
+interface Ctx {
+  s: CellarState
+  dispatch: (a: Action) => void
+  wine: (id: string) => Wine | undefined
+  temps: number[]
+  account: Account
+  me: Me
+}
+const C = createContext<Ctx | null>(null)
+
+export function CellarProvider({ me, ls, adopt, children }: { me: Me; ls: string; adopt?: unknown; children: ReactNode }) {
+  const [saved, dispatch] = useReducer(reducer, undefined, () => initial(ls, adopt))
+  const [account, setAccount] = useState<Account>({ status: 'connecting' })
+  const latest = useRef(saved)
+  latest.current = saved
+  const sync = useRef<ReturnType<typeof startSync> | null>(null)
+
+  useEffect(() => {
+    if (me.mode === 'device') { setAccount({ status: 'local' }); return }
+    const h = (me.mode === 'fire' ? startFireSync : startSync)({ get: () => latest.current, load: x => dispatch({ t: 'load', saved: x }), images: m => dispatch({ t: 'images', images: m }), status: setAccount })
+    sync.current = h
+    return () => { h.stop(); sync.current = null }
+  }, [me.mode])
+  useEffect(() => {
+    try { localStorage.setItem(ls, JSON.stringify(saved)) } catch { /* full or unavailable */ }
+    sync.current?.changed(saved)
+  }, [saved])
+
+  const v = useMemo(() => {
+    const s = view(saved)
+    return { s, dispatch, wine: findWine(s), temps: s.zoneTemps[s.modelId], account, me }
+  }, [saved, account, me])
+  return <C.Provider value={v}>{children}</C.Provider>
+}
+
+export function useCellar() {
+  const c = useContext(C)
+  if (!c) throw new Error('useCellar outside provider')
+  return c
+}
