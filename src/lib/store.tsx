@@ -4,6 +4,7 @@ import type { Bottle, CellarState, CoolerModel, Fridge, Lang, Saved, Slot, Tasti
 import { COOLERS, coolerById, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { fitToModel, key, uid } from './logic'
+import { resize } from './bottle'
 import { startFireSync, startSync, type Account } from './sync'
 import type { Me } from './auth'
 
@@ -26,21 +27,26 @@ type Action =
   | { t: 'images'; images: Record<string, Pick<Wine, 'photo' | 'cutout'>> }
   | { t: 'prices'; prices: NonNullable<Saved['prices']> }
   | { t: 'house'; house: House }
+  | { t: 'meta'; id: string; meta: Pick<Wine, 'kashrut' | 'size'> }
   | { t: 'reset' }
 
 export const allWines = (s: Pick<Saved, 'customWines'>) => [...WINES, ...s.customWines]
 // the same wine object back for the same inputs, so bottles don't redraw on every render
 const dressed = new WeakMap<Wine, { key: string; w: Wine }>()
-const findWine = (s: Pick<Saved, 'customWines' | 'prices' | 'house'>) => (id: string) => {
+const findWine = (s: Pick<Saved, 'customWines' | 'prices' | 'house' | 'meta'>) => (id: string) => {
   const w = s.customWines.find(w => w.id === id) ?? WINES.find(w => w.id === id) ?? MARKET.find(w => w.id === id)
   if (!w) return w
   const m = s.prices?.[id]
   const h: House = normHouse(s.house)
-  const key = `${h.style}|${h.lang}|${m ? JSON.stringify(m) : ''}`
+  const meta = s.meta?.[id]
+  const key = `${h.style}|${h.lang}|${m ? JSON.stringify(m) : ''}|${meta ? JSON.stringify(meta) : ''}`
   const hit = dressed.get(w)
   if (hit?.key === key) return hit.w
   // scanned bottles keep the photographed label; everything else wears the house label
-  const out: Wine = { ...w, ...(m ? { price: m.price, market: m } : {}), labelSpec: w.photo ? undefined : houseSpec(w, h) }
+  let out: Wine = { ...w, ...(m ? { price: m.price, market: m } : {}), labelSpec: w.photo ? undefined : houseSpec(w, h) }
+  // what the owner set on this wine
+  if (meta?.kashrut) out = { ...out, kashrut: meta.kashrut, kosher: meta.kashrut !== 'no' }
+  if (meta?.size && meta.size !== (w.size ?? 750)) out = resize(out, meta.size)
   dressed.set(w, { key, w: out })
   return out
 }
@@ -152,6 +158,11 @@ function reduce(s: Saved, a: Action): Saved {
       return { ...s, customWines: s.customWines.map(w => (a.images[w.id] && !w.cutout && !w.photo ? { ...w, ...a.images[w.id] } : w)) }
     case 'house':
       return { ...s, house: a.house }
+    case 'meta': {
+      const cur = { ...s.meta?.[a.id], ...a.meta }
+      const clean = Object.fromEntries(Object.entries(cur).filter(([, v]) => v !== undefined))
+      return { ...s, meta: { ...s.meta, [a.id]: clean } }
+    }
     case 'prices':
       return { ...s, prices: { ...s.prices, ...a.prices } }
     case 'reset':

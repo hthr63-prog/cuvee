@@ -9,13 +9,17 @@ import { WINERY_AREA } from '../lib/sommelier/kb'
  */
 /** A store's listing: product id and shelf price (₪). */
 export type Listing = [id: number, price: number]
+export type Shop = 'b' | 'w' | 'm'
+export type Shops = Partial<Record<Shop, Listing>>
 export interface CatalogWine {
   name: string; en: string; varietal: string; type: WineType; price?: number
   /** where it differs from its winery's */
   region?: string; country?: string
-  kosher?: boolean; sweetness?: number; vintage?: number
-  /** on the shelves of Bana Mashkaot (b) and Yayin BaIr (w) */
-  shops?: { b?: Listing; w?: Listing }
+  kosher?: boolean; mevushal?: boolean; sweetness?: number; vintage?: number
+  /** ml, when not 750 */
+  size?: number
+  /** on the shelves of Bana Mashkaot (b), Yayin BaIr (w) and Mendelson (m) */
+  shops?: Shops
 }
 export interface Winery { name: string; en: string; region: string; country: string; wines: CatalogWine[] }
 
@@ -91,10 +95,11 @@ export const WINERIES: Winery[] = [
  * public product lists: names, wineries, grapes, type, origin, kosher and price.
  * Built by the catalogue script; see SHOPS.at for when.
  */
-export const SHOP_NAMES = { b: 'בנא משקאות', w: 'יין בעיר' } as const
-export const SHOP_HOSTS = { b: 'https://www.banamashkaot.co.il', w: 'https://wine-direct.co.il' } as const
+export const SHOP_NAMES = { b: 'בנא משקאות', w: 'יין בעיר', m: 'מנדלסון' } as const
+export const SHOP_HOSTS = { b: 'https://www.banamashkaot.co.il', w: 'https://wine-direct.co.il', m: 'https://mendelson-heshin.com' } as const
+export const SHOP_KEYS: Shop[] = ['b', 'w', 'm']
 export const SHOPS_AT: string = SHOPS.at
-export const shopUrl = (s: 'b' | 'w', id: number) => `${SHOP_HOSTS[s]}/?p=${id}`
+export const shopUrl = (s: Shop, id: number) => `${SHOP_HOSTS[s]}/?p=${id}`
 
 const TYPES: Record<string, WineType> = { r: 'red', w: 'white', o: 'rose', s: 'sparkling', d: 'dessert' }
 const key = (s: string) => s.toLowerCase().replace(/[׳״'"`.,()\-–]/g, ' ').replace(/(^|\s)יקבי?(?=\s|$)/g, ' ').replace(/וו/g, 'ו').replace(/יי/g, 'י').split(/\s+/).filter(Boolean)
@@ -102,6 +107,8 @@ const core = (s: string) => key(s).join(' ')
 const ALIAS: Record<string, string> = { 'דומיין דו קסטל': 'קסטל', 'כרמי צרעה': 'צרעה', 'קלו דה גת': 'קלו דה גת' }
 
 function mergeShops() {
+  // only the hand-written wines take store listings; the stores' own wines are added once each
+  const curated = new Set(WINERIES.flatMap(w => w.wines))
   const byCore = new Map<string, Winery>()
   for (const w of WINERIES) byCore.set(ALIAS[w.name] ?? core(w.name), w)
   const wys = (SHOPS.wy as [string, string, string][]).map(([name, country, region]) => {
@@ -112,16 +119,16 @@ function mergeShops() {
     return w
   })
   for (const r of SHOPS.w as (string | number)[][]) {
-    const [name, wi, varietal, t, country, region, kosher, sweet, vintage, bId, bP, wId, wP] = r as [string, number, string, string, string | 0, string | 0, number, number, number, number, number, number, number]
+    const [name, wi, varietal, t, country, region, kosher, sweet, vintage, bId, bP, wId, wP, mId, mP, size, en] = r as [string, number, string, string, string | 0, string | 0, number, number, number, number, number, number, number, number, number, number, string | 0]
     const wy = wys[wi]
-    const shops = { ...(bId ? { b: [bId, bP] as Listing } : {}), ...(wId ? { w: [wId, wP] as Listing } : {}) }
-    const prices = [bP, wP].filter(Boolean)
+    const shops: Shops = { ...(bId ? { b: [bId, bP] } : {}), ...(wId ? { w: [wId, wP] } : {}), ...(mId ? { m: [mId, mP] } : {}) }
+    const prices = [bP, wP, mP].filter(Boolean)
     // a curated wine with the same name gets the store listings
     const k = key(name).sort().join(' ')
-    const known = wy.wines.find(x => key(x.name).sort().join(' ') === k || key(wy.name).concat(key(x.name)).sort().join(' ') === k)
-    if (known) { known.shops = shops; known.kosher = !!kosher; continue }
+    const known = wy.wines.find(x => curated.has(x) && (key(x.name).sort().join(' ') === k || key(wy.name).concat(key(x.name)).sort().join(' ') === k))
+    if (!size && known) { known.shops = shops; known.kosher = !!kosher; if (kosher === 2) known.mevushal = true; continue }
     wy.wines.push({
-      name, en: '', varietal, type: TYPES[t], price: prices.length ? Math.min(...prices) : undefined,
+      name, en: en || '', varietal, ...(size ? { size } : {}), ...(kosher === 2 ? { mevushal: true } : {}), type: TYPES[t], price: prices.length ? Math.min(...prices) : undefined,
       ...(country && country !== wy.country ? { country } : {}), ...(region && region !== wy.region ? { region } : {}),
       ...(kosher ? { kosher: true } : {}), ...(sweet ? { sweetness: sweet } : {}), ...(vintage ? { vintage } : {}), shops,
     })

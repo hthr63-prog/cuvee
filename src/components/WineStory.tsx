@@ -8,6 +8,8 @@ import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
+import { KASHRUT_LABEL, KASHRUT_ORDER, SIZES, SIZE_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
+import type { BottleSize, Kashrut } from '../lib/types'
 import { TastingForm } from './TastingForm'
 
 const ACCENT: Record<WineType, string> = { red: '#7a1426', white: '#7d6316', rose: '#b4475a', sparkling: '#6a5520', dessert: '#94520f' }
@@ -176,7 +178,7 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
               ))}
             </motion.div>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }} className="absolute inset-x-0 bottom-8 flex flex-col items-center gap-2 text-sm">
-              <span className="num tracking-wide">{TYPE_LABEL[w.type]} · {w.varietal} · {w.vintage}</span>
+              <span className="num tracking-wide">{[TYPE_LABEL[w.type], w.varietal, String(w.vintage), SIZE_SHORT[sizeOf(w)], isKosher(w) ? KASHRUT_LABEL[kashrutOf(w)!] : ''].filter(Boolean).join(' · ')}</span>
               <span className="flex items-center gap-2 opacity-60">גללו לסיפור של היין <motion.span animate={{ y: [0, 6, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>↓</motion.span></span>
             </motion.div>
           </section>
@@ -190,6 +192,21 @@ function Story({ b, w }: { b: Bottle; w: Wine }) {
               <dl className="mt-6 grid max-w-[34ch] grid-cols-2 gap-x-6 gap-y-3 text-[15px]">
                 <div><dt className="opacity-60">זן</dt><dd>{w.varietal}</dd></div>
                 <div><dt className="opacity-60">אזור</dt><dd>{w.region}, {w.country}</dd></div>
+                <div>
+                  <dt><label htmlFor="ws-kosher" className="opacity-60">כשרות</label></dt>
+                  <dd><select id="ws-kosher" value={kashrutOf(w) ?? ''} onChange={e => { const v = e.target.value as Kashrut | ''; dispatch({ t: 'meta', id: w.id, meta: { kashrut: v || undefined } }); say(v ? `${w.name}: ${KASHRUT_LABEL[v]}` : 'הכשרות לא מוגדרת') }}
+                    className="pointer-events-auto mt-0.5 min-h-10 w-full rounded-lg border bg-white/50 px-2 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .25)' }}>
+                    <option value="">לא מוגדר</option>
+                    {KASHRUT_ORDER.map(k => <option key={k} value={k}>{KASHRUT_LABEL[k]}</option>)}
+                  </select></dd>
+                </div>
+                <div>
+                  <dt><label htmlFor="ws-size" className="opacity-60">גודל בקבוק</label></dt>
+                  <dd><select id="ws-size" value={sizeOf(w)} onChange={e => { const v = Number(e.target.value) as BottleSize; dispatch({ t: 'meta', id: w.id, meta: { size: v } }); say(`${w.name}: ${SIZE_LABEL[v]}`) }}
+                    className="pointer-events-auto mt-0.5 min-h-10 w-full rounded-lg border bg-white/50 px-2 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .25)' }}>
+                    {SIZES.map(z => <option key={z} value={z}>{SIZE_LABEL[z]}</option>)}
+                  </select></dd>
+                </div>
               </dl>
             </motion.div>
             <div className="hidden lg:block" />

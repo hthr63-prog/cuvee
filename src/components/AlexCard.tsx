@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { KASHRUT_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { Wine } from '../lib/types'
 import { ils } from '../lib/logic'
@@ -160,7 +161,7 @@ export function AlexCard() {
               className={`flex items-start gap-3 ${t.who === 'me' ? 'flex-row-reverse' : ''}`}>
               {t.who === 'alex' && <AlexSeal size={30} />}
               <div className={`max-w-[88%] min-w-0 rounded-2xl [overflow-wrap:anywhere] px-4 py-3 text-[15px] leading-relaxed ${t.who === 'me' ? 'rounded-se-sm bg-gold-2 text-obsidian' : 'rounded-ss-sm bg-white/[0.06]'}`}>
-                {t.who === 'me' ? t.text : <Rich text={t.buy?.length ? t.text.split('\n').filter(l => !(l.startsWith('• ') && t.buy!.some(w => l.includes(w.name)))).join('\n').replace(/\n{3,}/g, '\n\n') : t.text} />}
+                {t.who === 'me' ? t.text : <Rich text={t.buy?.length ? t.text.split('\n').filter(l => !(l.startsWith('• ') && l.includes(' · ₪') && t.buy!.some(w => l.includes(w.name)))).join('\n').replace(/\n{3,}/g, '\n\n') : t.text} />}
                 {t.ids?.length ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {t.ids.map(id => { const w = unique.find(x => x.id === id)!; return (
@@ -176,7 +177,7 @@ export function AlexCard() {
                       <a key={w.id} href={w.market?.url || undefined} target="_blank" rel="noreferrer"
                         className={`flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 py-1.5 ps-2 pe-3 ${w.market?.url ? 'transition hover:border-gold/40 active:scale-[0.99]' : 'pointer-events-none'}`}>
                         <BottleImage wine={w} className="h-10 w-auto shrink-0" />
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{w.name}</span><span className="block truncate text-xs text-mist">{[w.winery, w.region, w.kosher ? 'כשר' : ''].filter(Boolean).join(' · ')}</span></span>
+                        <span className="min-w-0 flex-1"><span className="block truncate text-sm">{w.name}</span><span className="block truncate text-xs text-mist">{[w.winery, w.region, isKosher(w) ? KASHRUT_LABEL[kashrutOf(w)!] : '', SIZE_SHORT[sizeOf(w)]].filter(Boolean).join(' · ')}</span></span>
                         <span className="shrink-0 text-end"><span className="num block text-sm text-gold-2">{ils(w.price)}</span>{w.market && !w.market.estimate && <span className="block text-[11px] text-mist">{w.market.store} ↗</span>}</span>
                       </a>
                     ))}

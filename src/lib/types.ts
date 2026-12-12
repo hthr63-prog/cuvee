@@ -6,6 +6,11 @@ export type Pairing =
   | 'beef' | 'lamb' | 'poultry' | 'fish' | 'seafood' | 'pasta'
   | 'cheese' | 'spicy' | 'veg' | 'dessert' | 'aperitif'
 
+/** kashrut: kosher, kosher and mevushal, kosher for Passover, or not kosher */
+export type Kashrut = 'kosher' | 'mevushal' | 'pesach' | 'no'
+/** bottle volume, ml */
+export type BottleSize = 250 | 375 | 500 | 750 | 1000 | 1500 | 3000
+
 export interface Wine {
   id: string
   name: string          // Hebrew display name
@@ -32,6 +37,10 @@ export interface Wine {
   sweetness: number     // 1–5
   /** kosher, as the stores list it */
   kosher?: boolean
+  /** set by the owner (or the store): overrides `kosher` */
+  kashrut?: Kashrut
+  /** ml; 750 when unset */
+  size?: BottleSize
   oak: number           // 1–5
   notes: string
   pairings: Pairing[]
@@ -122,6 +131,8 @@ export interface Saved {
   prices?: Record<string, NonNullable<Wine['market']>>
   /** the label every bottle without a scanned label wears */
   house?: import('./house').House
+  /** what the owner set on a wine: kashrut and bottle size, by wine id */
+  meta?: Record<string, Pick<Wine, 'kashrut' | 'size'>>
   updatedAt: number
 }
 

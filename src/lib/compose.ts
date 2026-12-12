@@ -1,7 +1,8 @@
 import type { Wine, WineType } from './types'
-import { WINERIES, windowFor, shopUrl, SHOP_NAMES, SHOPS_AT, type CatalogWine, type Winery } from '../data/catalog'
+import { WINERIES, windowFor, shopUrl, SHOP_NAMES, SHOPS_AT, SHOP_KEYS, type CatalogWine, type Winery } from '../data/catalog'
 import type { Recognized } from './ai'
 import { profileFor, windowFrom } from './sommelier/profile'
+import { resize } from './bottle'
 
 export const TYPE_DEFAULTS: Record<WineType, Partial<Wine>> = {
   red: { serveTemp: 16, decant: 30, body: 4, tannin: 4, acidity: 3, sweetness: 1, oak: 3, capsule: '#6b1426', glass: '#1d2a1e', shape: 'bordeaux', pairings: ['beef', 'lamb', 'cheese'], label: '#f1ebdf' },
@@ -29,7 +30,7 @@ export function composeWine(base: Base, vintage: number, extra: Partial<Wine> = 
   // Alex knows the grapes: structure, serving, food and ageing come from them when he recognises one
   const p = profileFor(`${base.varietal} ${base.varietal ? '' : base.name + ' ' + base.nameEn}`, base.type)
   const known = p ? { body: p.body, tannin: p.tannin, acidity: p.acidity, oak: p.oak, sweetness: p.sweetness, serveTemp: p.serveTemp, decant: p.decant, pairings: p.pairings, ...(p.notes ? { notes: p.notes } : {}), ...windowFrom(p, vintage, base.price) } : null
-  return {
+  const w = {
     ...d, ...base, ...windowFor(base.type, vintage, base.price),
     abv: base.type === 'dessert' ? 13 : base.type === 'sparkling' ? 12.5 : base.type === 'red' ? 14 : 13,
     notes: NOTES[base.type],
@@ -37,18 +38,20 @@ export function composeWine(base: Base, vintage: number, extra: Partial<Wine> = 
     capsule: base.type === 'red' ? CAPSULES[seed % CAPSULES.length] : d.capsule!,
     ...clean,
     ...(notes ? { notes } : {}),
-    id: 'c-' + base.name + '-' + vintage, vintage, custom: true,
+    id: 'c-' + base.name + '-' + vintage + (clean.size && clean.size !== 750 ? '-' + clean.size : ''), vintage, custom: true,
   } as Wine
+  // the window above is for a 750; the bottle's size moves it
+  return w.size && w.size !== 750 ? resize({ ...w, size: 750 }, w.size) : w
 }
 
 const previews = new Map<string, Wine>()
 /** A stable preview card for a catalogue wine (so its rendered bottle is cached). */
 export function catalogWine(winery: Winery, x: CatalogWine, vintage: number): Wine {
-  const k = winery.name + '|' + x.name + '|' + vintage
+  const k = winery.name + '|' + x.name + '|' + vintage + '|' + (x.size ?? '')
   let w = previews.get(k)
   if (!w) {
     w = composeWine({ name: x.name, nameEn: x.en, wineryEn: winery.en, winery: winery.name, region: x.region ?? winery.region, country: x.country ?? winery.country, varietal: x.varietal, type: x.type, price: x.price ?? 0 },
-      vintage, { ...(x.kosher ? { kosher: true } : {}), ...(x.sweetness ? { sweetness: Math.max(x.sweetness, x.type === 'dessert' ? 5 : 1) } : {}), ...(shelf(x) ? { market: shelf(x)! } : {}) })
+      vintage, { ...(x.kosher ? { kosher: true } : {}), ...(x.mevushal ? { kashrut: 'mevushal' as const } : {}), ...(x.size ? { size: x.size as Wine['size'] } : {}), ...(x.sweetness ? { sweetness: Math.max(x.sweetness, x.type === 'dessert' ? 5 : 1) } : {}), ...(shelf(x) ? { market: shelf(x)! } : {}) })
     previews.set(k, w)
   }
   return w
@@ -56,7 +59,7 @@ export function catalogWine(winery: Winery, x: CatalogWine, vintage: number): Wi
 
 /** The cheapest store shelf a catalogue wine is on. */
 export function shelf(x: CatalogWine): NonNullable<Wine['market']> | null {
-  const l = (['b', 'w'] as const).filter(s => x.shops?.[s]).map(s => ({ s, id: x.shops![s]![0], p: x.shops![s]![1] })).sort((a, b) => a.p - b.p)[0]
+  const l = SHOP_KEYS.filter(s => x.shops?.[s]).map(s => ({ s, id: x.shops![s]![0], p: x.shops![s]![1] })).sort((a, b) => a.p - b.p)[0]
   return l ? { price: l.p, store: SHOP_NAMES[l.s], url: shopUrl(l.s, l.id), at: SHOPS_AT, estimate: false } : null
 }
 
