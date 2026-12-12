@@ -100,6 +100,17 @@ export const SHOP_HOSTS = { b: 'https://www.banamashkaot.co.il', w: 'https://win
 export const SHOP_KEYS: Shop[] = ['b', 'w', 'm']
 export const SHOPS_AT: string = SHOPS.at
 export const shopUrl = (s: Shop, id: number) => `${SHOP_HOSTS[s]}/?p=${id}`
+let LISTED: Map<string, number> | null = null
+/** Today's shelf price of a store listing, by its link, so bottles added earlier follow the store. */
+export function listedPrice(url: string): number | undefined {
+  if (!LISTED) {
+    LISTED = new Map()
+    for (const r of SHOPS.w as (string | number)[][]) {
+      ;(['b', 'w', 'm'] as Shop[]).forEach((sh, k) => { const id = r[9 + k * 2] as number, p = r[10 + k * 2] as number; if (id && p) LISTED!.set(shopUrl(sh, id), p) })
+    }
+  }
+  return LISTED.get(url)
+}
 
 const TYPES: Record<string, WineType> = { r: 'red', w: 'white', o: 'rose', s: 'sparkling', d: 'dessert' }
 const key = (s: string) => s.toLowerCase().replace(/[׳״'"`.,()\-–]/g, ' ').replace(/(^|\s)יקבי?(?=\s|$)/g, ' ').replace(/וו/g, 'ו').replace(/יי/g, 'י').split(/\s+/).filter(Boolean)

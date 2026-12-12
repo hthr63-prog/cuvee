@@ -114,6 +114,8 @@ export interface Fridge {
   modelId: string
   temps: number[]
   bottles: Bottle[]
+  /** the shelves as they really are at home (taken out, moved or added); none = as the model ships */
+  shelves?: Shelf[]
 }
 
 export type Lang = 'he' | 'en' | 'fr' | 'es' | 'it' | 'de' | 'ru' | 'ar'
@@ -165,6 +167,8 @@ export interface Prefs {
 /** The saved state plus a view of the fridge on screen. */
 export interface CellarState extends Saved {
   modelId: string
+  /** the active fridge's model, with its own shelves */
+  model: CoolerModel
   bottles: Bottle[]
   zoneTemps: Record<string, number[]>
 }

@@ -8,12 +8,13 @@ import { ZoneDial } from './ZoneDial'
 import { MagneticButton } from './MagneticButton'
 import { tr } from '../lib/i18n'
 import { HouseLabelPicker } from './HouseLabelPicker'
+import { ShelfEditor } from './ShelfEditor'
 
 /** Everything about the appliances: which fridges you own, each one's model and zone temperatures. */
 export function CoolerSettingsSheet() {
   const { settings, setSettings, say } = useUi()
   const { s, temps, dispatch } = useCellar()
-  const model = coolerById(s.modelId)
+  const model = s.model
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [draft, setDraft] = useState(COOLERS[0].id)
@@ -89,6 +90,8 @@ export function CoolerSettingsSheet() {
                 say(`המקרר עודכן ל־${m.brand} ${m.model}`)
               }} />
             </section>
+
+            <ShelfEditor />
 
             <section className="mt-8">
               <div className="mb-3 flex items-baseline justify-between gap-3">

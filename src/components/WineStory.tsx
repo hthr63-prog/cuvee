@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Bottle, Wine, WineType } from '../lib/types'
-import { coolerById } from '../data/modelsData'
 import { MEALS, STATUS, TYPE_LABEL, YEAR, bestZone, freeSlot, ils, key, occupancy, status } from '../lib/logic'
 import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
 import { useCellar } from '../lib/store'
@@ -61,7 +60,7 @@ function Scale({ label, value, color }: { label: string; value: number; color: s
 function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) {
   const { select, setRating, say, flash, burstAtBottle } = useUi()
   const { s, dispatch, temps } = useCellar()
-  const model = coolerById(s.modelId)
+  const model = s.model
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const live = useRef<LiveBottle | null>(null)

@@ -153,7 +153,7 @@ function CellarSection() {
   const compact = useMedia('(max-width: 1023px)')
   const { s, temps } = useCellar()
   const { shelf, setShelf, setSettings } = useUi()
-  const model = coolerById(s.modelId)
+  const model = s.model
   const occ = useMemo(() => occupancy(s.bottles), [s.bottles])
   const filled = (i: number) => Array.from({ length: model.shelves[i].slots }, (_, j) => occ.get(`${i}:${j}`)).filter(Boolean).length
 
@@ -283,7 +283,7 @@ function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
 function CellarDetails() {
   const { s, wine } = useCellar()
   const { select, openScanner } = useUi()
-  const model = coolerById(s.modelId)
+  const model = s.model
   const wines = s.bottles.map(b => ({ b, w: wine(b.wineId)! })).filter(x => x.w)
   const byType = useMemo(() => {
     const m = new Map<WineType, number>()

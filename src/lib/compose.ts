@@ -1,5 +1,5 @@
 import type { Wine, WineType } from './types'
-import { WINERIES, windowFor, shopUrl, SHOP_NAMES, SHOPS_AT, SHOP_KEYS, type CatalogWine, type Winery } from '../data/catalog'
+import { WINERIES, windowFor, shopUrl, listedPrice, SHOP_NAMES, SHOPS_AT, SHOP_KEYS, type CatalogWine, type Winery } from '../data/catalog'
 import type { Recognized } from './ai'
 import { profileFor, windowFrom } from './sommelier/profile'
 import { resize } from './bottle'
@@ -58,6 +58,18 @@ export function catalogWine(winery: Winery, x: CatalogWine, vintage: number): Wi
 }
 
 /** The cheapest store shelf a catalogue wine is on. */
+/**
+ * A wine taken from a store's shelf keeps that store's link. When the catalogue's prices are
+ * refreshed, the wine follows: today's price, and the date it was checked. A price the owner
+ * typed (different from the store's) stays.
+ */
+export function followShelf<W extends Pick<Wine, 'price' | 'market'>>(w: W): W {
+  const m = w.market
+  const now = m && !m.estimate ? listedPrice(m.url) : undefined
+  if (!m || !now || SHOPS_AT < m.at || (now === m.price && m.at === SHOPS_AT)) return w
+  return { ...w, market: { ...m, price: now, at: SHOPS_AT }, ...(w.price === m.price ? { price: now } : {}) }
+}
+
 export function shelf(x: CatalogWine): NonNullable<Wine['market']> | null {
   const l = SHOP_KEYS.filter(s => x.shops?.[s]).map(s => ({ s, id: x.shops![s]![0], p: x.shops![s]![1] })).sort((a, b) => a.p - b.p)[0]
   return l ? { price: l.p, store: SHOP_NAMES[l.s], url: shopUrl(l.s, l.id), at: SHOPS_AT, estimate: false } : null

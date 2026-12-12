@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
 import type { Bottle, CellarState, CoolerModel, Fridge, Lang, Prefs, Saved, Slot, Tasting, Wine } from './types'
-import { COOLERS, coolerById, registerModels } from '../data/modelsData'
+import { COOLERS, coolerById, fridgeModel, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
-import { fitToModel, key, uid } from './logic'
+import { followShelf } from './compose'
+import { editShelves, fitToModel, key, uid, type ShelfOp } from './logic'
 import { resize } from './bottle'
 import { startFireSync, startSync, type Account } from './sync'
 import type { Me } from './auth'
@@ -11,6 +12,7 @@ import type { Me } from './auth'
 
 type Action =
   | { t: 'model'; id: string }
+  | { t: 'shelf'; op: ShelfOp | { k: 'reset' } }
   | { t: 'temp'; zone: number; value: number }
   | { t: 'move'; uid: string; to: Slot }
   | { t: 'add'; wine: Wine; slot: Slot | null; count?: number; uid?: string }
@@ -44,7 +46,11 @@ const findWine = (s: Pick<Saved, 'customWines' | 'prices' | 'house' | 'meta'>) =
   const hit = dressed.get(w)
   if (hit?.key === key) return hit.w
   // scanned bottles keep the photographed label; everything else wears the house label
-  let out: Wine = { ...w, ...(m ? { price: m.price, market: m } : {}), labelSpec: w.photo ? undefined : houseSpec(w, h) }
+  let out: Wine = { ...w, labelSpec: w.photo ? undefined : houseSpec(w, h) }
+  // a bottle from a store's shelf follows that store's price as the catalogue is refreshed
+  out = followShelf(out)
+  // a price Alex checked counts unless the catalogue is newer
+  if (m && !(out.market && out.market.at > m.at)) out = { ...out, price: m.price, market: m }
   // what the owner set on this wine
   if (meta?.kashrut) out = { ...out, kashrut: meta.kashrut, kosher: meta.kashrut !== 'no' }
   if (meta?.size && meta.size !== (w.size ?? 750)) out = resize(out, meta.size)
@@ -54,7 +60,7 @@ const findWine = (s: Pick<Saved, 'customWines' | 'prices' | 'house' | 'meta'>) =
 const defaultTemps = (modelId: string) => coolerById(modelId).zones.map(z => z.temp)
 
 function fit(f: Fridge, s: Pick<Saved, 'customWines'>): Fridge {
-  return { ...f, bottles: fitToModel(f.bottles, coolerById(f.modelId), f.temps, findWine(s)) }
+  return { ...f, bottles: fitToModel(f.bottles, fridgeModel(f), f.temps, findWine(s)) }
 }
 
 /** A new account starts with nothing: no fridge, no bottles, no journal. */
@@ -97,7 +103,14 @@ function onActive(s: Saved, fn: (f: Fridge) => Fridge): Saved {
 function reduce(s: Saved, a: Action): Saved {
   switch (a.t) {
     case 'model':
-      return onActive(s, f => fit({ ...f, modelId: a.id, temps: defaultTemps(a.id) }, s))
+      return onActive(s, f => fit({ ...f, modelId: a.id, temps: defaultTemps(a.id), shelves: undefined }, s))
+    case 'shelf':
+      return onActive(s, f => {
+        if (a.op.k === 'reset') return fit({ ...f, shelves: undefined }, s)
+        const r = editShelves(fridgeModel(f).shelves, a.op)
+        if (!r) return f
+        return fit({ ...f, shelves: r.shelves, bottles: f.bottles.map(b => (b.slot ? { ...b, slot: r.remap(b.slot) } : b)) }, s)
+      })
     case 'temp':
       return onActive(s, f => { const t = [...f.temps]; t[a.zone] = a.value; return { ...f, temps: t } })
     case 'move':
@@ -186,8 +199,8 @@ function reducer(s: Saved, a: Action): Saved {
 function view(s: Saved): CellarState {
   const f = s.fridges.find(x => x.id === s.active) ?? s.fridges[0]
   // no fridge yet: the app shows the first-fridge setup, nothing reads these
-  if (!f) return { ...s, active: '', modelId: COOLERS[0].id, bottles: [], zoneTemps: { [COOLERS[0].id]: defaultTemps(COOLERS[0].id) } }
-  return { ...s, active: f.id, modelId: f.modelId, bottles: f.bottles, zoneTemps: { [f.modelId]: f.temps } }
+  if (!f) return { ...s, active: '', modelId: COOLERS[0].id, model: COOLERS[0], bottles: [], zoneTemps: { [COOLERS[0].id]: defaultTemps(COOLERS[0].id) } }
+  return { ...s, active: f.id, modelId: f.modelId, model: fridgeModel(f), bottles: f.bottles, zoneTemps: { [f.modelId]: f.temps } }
 }
 
 interface Ctx {

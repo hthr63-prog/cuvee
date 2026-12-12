@@ -9,6 +9,8 @@ import { AdminPanel, FireAdmin } from './AdminPanel'
 import { Transfer } from './Transfer'
 import { InstallHelp } from './InstallHelp'
 import { LegalLinks } from './Legal'
+import { BUILD, check } from '../lib/update'
+import { SHOPS_AT } from '../data/catalog'
 import { useUi } from '../lib/ui'
 import { prefsLine } from '../lib/sommelier/engine'
 import { fireDeleteMe, fireMessage } from '../lib/fire'
@@ -143,6 +145,7 @@ export function AccountButton() {
           {machineTranslated() && <p className="mt-2 text-xs text-mist">התרגום לשפה זו נעשה בעזרת Claude ונשמר במכשיר.</p>}
           <DeleteMe me={me} onGone={() => { setOpen(false); logout() }} />
           <LegalLinks className="mt-6 border-t border-white/10 pt-4" />
+          <VersionLine />
         </div>
       </Sheet>
     </>
@@ -202,6 +205,22 @@ function TasteBox({ onOpen }: { onOpen: () => void }) {
       <h3 className="text-lg font-medium">הטעם שלי</h3>
       <p className="mt-1 text-sm leading-relaxed text-alabaster/85">{line ? `אלכס יודע: ${line}.` : 'עוד לא סיפרת לאלכס מה את/ה אוהב/ת. שאלון של דקה, ואז כל המלצה תהיה בשבילך.'}</p>
       <button type="button" onClick={onOpen} className="mt-3 min-h-11 rounded-full border border-gold/50 px-5 text-sm text-gold-2 hover:bg-gold/10">{line ? 'עדכון שאלון הטעם' : 'לשאלון הטעם'}</button>
+    </div>
+  )
+}
+
+/** Which version this is, and when the store prices were last refreshed. */
+function VersionLine() {
+  const { say } = useUi()
+  const [busy, setBusy] = useState(false)
+  const d = (x: string) => x.split('-').reverse().join('/')
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-mist">
+      <span className="num" dir="ltr">v{BUILD.slice(0, 8).replace(/(\d{4})(\d{2})(\d{2})/, '$3.$2.$1')} · <span dir="rtl">מחירים: {d(SHOPS_AT)}</span></span>
+      <button type="button" disabled={busy} className="min-h-10 rounded-full border border-white/10 px-3 hover:border-gold/50 hover:text-alabaster disabled:opacity-50"
+        onClick={async () => { setBusy(true); const n = await check(false); setBusy(false); if (!n) say('יש לך את הגרסה האחרונה') }}>
+        {busy ? 'בודק…' : 'בדיקת עדכונים'}
+      </button>
     </div>
   )
 }

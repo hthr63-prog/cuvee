@@ -6,7 +6,6 @@ import glassImg from '../assets/glass.webp'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { sizeOf } from '../lib/bottle'
-import { coolerById } from '../data/modelsData'
 import { Rolling } from './Bits'
 import { MagneticButton } from './MagneticButton'
 
@@ -111,7 +110,7 @@ function Stat({ p, at, label, value, side, small }: { p: MotionValue<number>; at
 export function HeroStage() {
   const { s, wine } = useCellar()
   const { openScanner, setSettings } = useUi()
-  const model = coolerById(s.modelId)
+  const model = s.model
   const wide = useMedia('(min-aspect-ratio: 6/5) and (min-width: 768px)')
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })

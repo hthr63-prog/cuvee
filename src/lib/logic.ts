@@ -1,4 +1,4 @@
-import type { Bottle, CoolerModel, Slot, Wine, Tasting, Pairing, WineType } from './types'
+import type { Bottle, CoolerModel, Shelf, Slot, Wine, Tasting, Pairing, WineType } from './types'
 
 export const YEAR = new Date().getFullYear()
 
@@ -147,4 +147,68 @@ export const uid = () => Math.random().toString(36).slice(2, 10)
 export const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** What can be done to the shelves of a fridge, to match the one at home. */
+export type ShelfOp =
+  | { k: 'remove'; i: number }
+  | { k: 'add'; zone: number; display?: boolean }
+  | { k: 'move'; i: number; dir: -1 | 1 }
+  | { k: 'slots'; i: number; n: number }
+  | { k: 'display'; i: number }
+
+export const MAX_SLOTS = 14
+
+/**
+ * One change to the shelves. The bottles go with their shelf: a shelf that is moved
+ * carries its bottles, and the bottles of a shelf taken out (or of places that no
+ * longer exist) are left without a place, to be put somewhere free.
+ * Every zone keeps at least one shelf. Returns null when the change can't be made.
+ */
+export function editShelves(shelves: Shelf[], op: ShelfOp): { shelves: Shelf[]; remap: (s: Slot) => Slot | null } | null {
+  const same = (s: Slot) => s
+  const zoneCount = (z: number) => shelves.filter(x => x.zone === z).length
+  switch (op.k) {
+    case 'remove': {
+      const sh = shelves[op.i]
+      if (!sh || zoneCount(sh.zone) <= 1) return null
+      return { shelves: shelves.filter((_, i) => i !== op.i), remap: s => (s.shelf === op.i ? null : s.shelf > op.i ? { ...s, shelf: s.shelf - 1 } : s) }
+    }
+    case 'add': {
+      const inZone = shelves.map((x, i) => ({ x, i })).filter(e => e.x.zone === op.zone)
+      const plain = inZone.filter(e => !e.x.display)
+      const like = plain[plain.length - 1]?.x ?? inZone[0]?.x ?? shelves[0]
+      if (!like) return null
+      // a plain shelf goes under the last plain one of its zone (above a display shelf); a display shelf at the bottom of the zone
+      const lastPlain = plain.length ? plain[plain.length - 1].i : inZone.length ? inZone[0].i - 1 : shelves.length - 1
+      const at = op.display ? (inZone.length ? inZone[inZone.length - 1].i + 1 : shelves.length) : lastPlain + 1
+      const add: Shelf = op.display
+        ? { slots: Math.min(MAX_SLOTS, like.slots + 2), material: like.material, zone: op.zone, display: true }
+        : { slots: like.display ? Math.max(1, like.slots - 2) : like.slots, material: like.material, zone: op.zone }
+      return { shelves: [...shelves.slice(0, at), add, ...shelves.slice(at)], remap: s => (s.shelf >= at ? { ...s, shelf: s.shelf + 1 } : s) }
+    }
+    case 'move': {
+      const j = op.i + op.dir
+      const a = shelves[op.i], b = shelves[j]
+      if (!a || !b) return null
+      // at the edge of a zone the shelf crosses the divider into the next zone
+      if (a.zone !== b.zone) {
+        if (zoneCount(a.zone) <= 1) return null
+        return { shelves: shelves.map((x, i) => (i === op.i ? { ...x, zone: b.zone } : x)), remap: same }
+      }
+      const next = [...shelves]; next[op.i] = b; next[j] = a
+      return { shelves: next, remap: s => (s.shelf === op.i ? { ...s, shelf: j } : s.shelf === j ? { ...s, shelf: op.i } : s) }
+    }
+    case 'slots': {
+      const sh = shelves[op.i]
+      const n = Math.max(1, Math.min(MAX_SLOTS, Math.round(op.n)))
+      if (!sh || n === sh.slots) return null
+      return { shelves: shelves.map((x, i) => (i === op.i ? { ...x, slots: n } : x)), remap: s => (s.shelf === op.i && s.idx >= n ? null : s) }
+    }
+    case 'display': {
+      const sh = shelves[op.i]
+      if (!sh) return null
+      return { shelves: shelves.map((x, i) => (i === op.i ? { ...x, display: !x.display || undefined } : x)), remap: same }
+    }
+  }
 }

@@ -97,3 +97,15 @@ let added: CoolerModel[] = []
 export const registerModels = (list: CoolerModel[]) => { added = list }
 export const allCoolers = () => [...COOLERS, ...added]
 export const coolerById = (id: string) => COOLERS.find(c => c.id === id) ?? added.find(c => c.id === id) ?? COOLERS[0]
+
+// the same object back for the same layout, so the fridge doesn't redraw for nothing
+const shaped = new Map<string, CoolerModel>()
+/** A fridge's model with the shelves it has at home. */
+export function fridgeModel(f: { modelId: string; shelves?: Shelf[] }): CoolerModel {
+  const m = coolerById(f.modelId)
+  if (!f.shelves?.length) return m
+  const k = m.id + '|' + JSON.stringify(f.shelves)
+  let hit = shaped.get(k)
+  if (!hit) { hit = { ...m, shelves: f.shelves }; if (shaped.size > 40) shaped.clear(); shaped.set(k, hit) }
+  return hit
+}

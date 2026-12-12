@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import type { Slot, Wine } from '../lib/types'
-import { coolerById } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { TYPE_LABEL, anyFree, bestZone, freeSlot, key, occupancy, uid } from '../lib/logic'
 import { useCellar } from '../lib/store'
@@ -81,7 +80,7 @@ export function LabelScannerModal() {
   const { scanner, closeScanner, burstAtBottle, flash, say, setShelf, setPeek } = useUi()
   const { s, dispatch, temps, wine: wineOf } = useCellar()
   const waiting = scanner.slot ? s.bottles.filter(b => !b.slot) : []
-  const model = coolerById(s.modelId)
+  const model = s.model
   const [tab, setTab] = useState<'scan' | 'manual'>('scan')
   const [turn, setTurn] = useState(0)
   const [phase, setPhase] = useState<'idle' | 'scanning' | 'done'>('idle')

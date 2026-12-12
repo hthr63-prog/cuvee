@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { Wine } from '../lib/types'
 import { ils } from '../lib/logic'
 import { aiError, alexPrices, askAlex, canAsk, type AlexTurn } from '../lib/ai'
-import { coolerById } from '../data/modelsData'
+import { fridgeModel } from '../data/modelsData'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ask, newCtx, prefsLine, type Ctx, type Entry } from '../lib/sommelier/engine'
@@ -65,7 +65,7 @@ export function AlexCard() {
   useEffect(() => { const el = box.current; if (el && log.length) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }) }, [log.length, busy])
 
   const cellar: Entry[] = useMemo(() => s.fridges.flatMap(f => {
-    const m = coolerById(f.modelId)
+    const m = fridgeModel(f)
     return f.bottles.map(b => ({ b, w: wine(b.wineId) })).filter((x): x is { b: typeof x.b; w: Wine } => !!x.w).map(({ b, w }) => ({
       uid: b.uid, w, fridge: f.name, tray: !b.slot,
       where: b.slot ? `${f.name} · מדף ${b.slot.shelf + 1}${m.zones.length > 1 ? ` (${m.zones[m.shelves[b.slot.shelf]?.zone ?? 0]?.name ?? ''})` : ''}` : `${f.name} · במגש`,
