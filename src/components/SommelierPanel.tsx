@@ -70,7 +70,7 @@ export function SommelierPanel() {
                 <BottleImage wine={w} className="h-24 w-auto shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-display text-xl">{w.name} <span className="num text-mist">{w.vintage}</span></span>
+                    <span className="flex min-w-0 gap-1.5 font-display text-xl"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></span>
                     {i === 0 && <span className="shrink-0 text-xs text-gold-2">הבחירה שלי</span>}
                   </div>
                   <div className="num text-sm text-mist">{w.winery} · הגשה ב־{w.serveTemp}°C{w.decant ? ` · דקנטר ${w.decant} דק׳` : ''}</div>

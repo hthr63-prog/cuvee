@@ -42,7 +42,7 @@ function Motes({ p }: { p: MotionValue<number> }) {
 function Cellar({ p }: { p: MotionValue<number> }) {
   const still = useReducedMotion()
   const scale = useTransform(p, [0, 0.55], [1.06, still ? 1.06 : 1.75])
-  const dim = useTransform(p, [0, 0.12, 0.42, 0.56], [0.22, 0.34, 0.46, 1])
+  const dim = useTransform(p, [0, 0.12, 0.42, 0.56, 0.86, 0.96], [0.22, 0.34, 0.46, 1, 1, 0.5])
   const blur = useTransform(p, [0.3, 0.56], [0, 4])
   const filter = useMotionTemplate`blur(${blur}px) saturate(1.05)`
   return (
@@ -144,7 +144,7 @@ export function HeroStage() {
 
         {/* the title, parting as you walk in */}
         <motion.div aria-hidden style={{ opacity: eyebrowO }} className="pointer-events-none absolute inset-x-0 top-[22%] z-10 text-center font-display text-sm tracking-[0.5em] text-gold-2/90 sm:text-base" dir="ltr">
-          <motion.span initial={{ opacity: 0, letterSpacing: '1em' }} animate={{ opacity: 1, letterSpacing: '0.5em' }} transition={{ duration: 2, delay: 0.6 }}>THE CELLAR · WINE CELLAR</motion.span>
+          <motion.span initial={{ opacity: 0, letterSpacing: '1em' }} animate={{ opacity: 1, letterSpacing: '0.5em' }} transition={{ duration: 2, delay: 0.6 }}>THE CELLAR · PRIVATE COLLECTION</motion.span>
         </motion.div>
         <motion.div aria-hidden style={{ scale: back, opacity: titleO, letterSpacing: ls }} className="pointer-events-none absolute inset-x-0 top-[30%] z-10 flex select-none justify-center gap-[3vw] font-display font-black leading-none text-alabaster drop-shadow-[0_6px_40px_rgb(0_0_0/.65)]">
           <motion.span initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.4, delay: 0.3, ease: [0.2, 0.7, 0.2, 1] }}>

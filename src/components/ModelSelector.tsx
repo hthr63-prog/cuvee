@@ -71,17 +71,17 @@ export function ModelSelector({ value, onPick }: { value: string; onPick: (id: s
         <div className="mb-3 flex items-center gap-3 rounded-2xl border border-gold/40 bg-gold/[0.06] p-3">
           <Silhouette c={current} />
           <div className="min-w-0">
-            <div className="text-xs text-mist" dir="ltr">{current.brand} · {current.family}</div>
-            <div className="truncate font-medium" dir="ltr">{current.model}</div>
+            <div className="text-right text-xs text-mist" dir="ltr">{current.brand} · {current.family}</div>
+            <div className="truncate text-right font-medium" dir="ltr">{current.model}</div>
             <div className="num text-xs text-mist">{current.capacity} בקבוקים · {current.install} · {current.heightCm} ס״מ</div>
           </div>
         </div>
       )}
-      <input className="field" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="חיפוש יצרן או מספר דגם (למשל Liebherr, V40, WineComfort)" aria-label="חיפוש דגם" />
+      <input className="field" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="יצרן או מספר דגם" aria-label="חיפוש דגם" />
       <div className="scrollbar-none -mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-1">
-        <button type="button" onClick={() => setBrand(null)} className={`min-h-8 shrink-0 rounded-full border px-3 text-xs ${!brand ? 'border-gold/60 bg-gold/10' : 'border-white/10 text-mist'}`}>כל היצרנים</button>
+        <button type="button" onClick={() => setBrand(null)} className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs ${!brand ? 'border-gold/60 bg-gold/10' : 'border-white/10 text-mist'}`}>כל היצרנים</button>
         {brands.map(b => (
-          <button key={b} type="button" dir="ltr" onClick={() => setBrand(brand === b ? null : b)} className={`min-h-8 shrink-0 rounded-full border px-3 text-xs ${brand === b ? 'border-gold/60 bg-gold/10' : 'border-white/10 text-mist hover:text-alabaster'}`}>{b}</button>
+          <button key={b} type="button" dir="ltr" onClick={() => setBrand(brand === b ? null : b)} className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs ${brand === b ? 'border-gold/60 bg-gold/10' : 'border-white/10 text-mist hover:text-alabaster'}`}>{b}</button>
         ))}
       </div>
       <div className="num mt-1 text-xs text-mist">{shown.length} דגמים</div>
@@ -93,8 +93,8 @@ export function ModelSelector({ value, onPick }: { value: string; onPick: (id: s
               className={`relative flex items-center gap-3 overflow-hidden rounded-2xl border p-2.5 text-start transition-colors ${on ? 'border-gold/60 bg-gold/[0.07]' : 'border-white/10 bg-white/[0.03] hover:border-white/20'}`}>
               <Silhouette c={c} />
               <span className="min-w-0">
-                <span className="block truncate text-xs text-mist" dir="ltr">{c.brand} · {c.family}</span>
-                <span className="block truncate font-medium" dir="ltr">{c.model}</span>
+                <span className="block truncate text-right text-xs text-mist" dir="ltr">{c.brand} · {c.family}</span>
+                <span className="block truncate text-right font-medium" dir="ltr">{c.model}</span>
                 <span className="num block truncate text-xs text-mist">{c.capacity} בקבוקים · {c.zones.length === 1 ? 'אזור אחד' : `${c.zones.length} אזורים`}</span>
               </span>
             </motion.button>
@@ -117,8 +117,8 @@ export function ModelSelector({ value, onPick }: { value: string; onPick: (id: s
                 <button key={`${h.brand}-${h.model}`} type="button" onClick={() => add(h)} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5 text-start hover:border-gold/50">
                   <Silhouette c={{ heightCm: h.heightCm, aspect: Math.min(1.1, h.widthCm / h.heightCm), zones: Array.from({ length: h.zones }) as CoolerModel['zones'] }} />
                   <span className="min-w-0">
-                    <span className="block truncate text-xs text-mist" dir="ltr">{h.brand} · {h.family}</span>
-                    <span className="block truncate font-medium" dir="ltr">{h.model}</span>
+                    <span className="block truncate text-right text-xs text-mist" dir="ltr">{h.brand} · {h.family}</span>
+                    <span className="block truncate text-right font-medium" dir="ltr">{h.model}</span>
                     <span className="num block text-xs text-mist">{h.capacity} בקבוקים · {h.zones === 1 ? 'אזור אחד' : `${h.zones} אזורים`} · {h.heightCm}×{h.widthCm} ס״מ</span>
                   </span>
                 </button>

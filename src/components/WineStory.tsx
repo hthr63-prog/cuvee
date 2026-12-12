@@ -100,13 +100,21 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
   const parkS = 0.5
   const park = mobile ? Math.round(bottleW * parkS + 18) : 0
   const shift = -(vp.w / 2 - (bottleW * parkS) / 2 - 8)
-  const x = useTransform(p, [0, 0.16, 0.3, 0.5, 0.72, 1], mobile ? [0, 0, shift, shift, shift, shift] : [0, 0, 0, -0.25 * vp.w, -0.25 * vp.w, 0.25 * vp.w])
-  const scale = useTransform(p, [0, 0.16, 0.3, 0.6, 1], mobile ? [1, 1, parkS, parkS, parkS] : [1, 0.94, 0.9, 0.86, 0.82])
-  const bar = useTransform(p, [0, 1], [0, 1])
-
   const nameLines = lines(w.name)
   const longest = Math.max(...nameLines.map(l => l.length))
   const titlePx = Math.max(46, Math.min(230, (vp.w * 0.94) / (longest * 0.56)))
+  // on a standing screen the name sits on top and the bottle stands under it, only its neck
+  // touching the last line, so the name is never hidden behind the glass
+  const portrait = mobile || vp.h > vp.w
+  const bottleH = vp.h * (mobile ? 0.68 : 0.86)
+  const top0 = 84 + nameLines.length * titlePx * 0.9 - vp.h * 0.035, bot0 = vp.h - 92
+  const s0 = portrait ? Math.min(1, (bot0 - top0) / bottleH) : 1
+  const y0 = !portrait || s0 < 0.55 ? 0 : s0 === 1 ? Math.max(0, top0 - (vp.h - bottleH) / 2) : (top0 + bot0) / 2 - vp.h / 2
+  const first = s0 >= 0.55 ? s0 : 1
+  const x = useTransform(p, [0, 0.16, 0.3, 0.5, 0.72, 1], mobile ? [0, 0, shift, shift, shift, shift] : [0, 0, 0, -0.25 * vp.w, -0.25 * vp.w, 0.25 * vp.w])
+  const y = useTransform(p, [0, 0.16, 0.3], [y0, y0, 0])
+  const scale = useTransform(p, [0, 0.16, 0.3, 0.6, 1], mobile ? [first, first, parkS, parkS, parkS] : [first, first * 0.94, 0.9, 0.86, 0.82])
+  const bar = useTransform(p, [0, 1], [0, 1])
   const word2Px = Math.max(80, Math.min(300, vp.w * 0.24))
 
   const st = STATUS[status(w)]
@@ -153,7 +161,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
       <div ref={scroller} data-story-scroll className="h-full overflow-y-auto overscroll-contain">
         {/* sticky stage with the live 3D bottle */}
         <div className="pointer-events-none sticky top-0 z-10 flex h-svh items-center justify-center">
-          <motion.div style={{ x, scale }} className="relative">
+          <motion.div style={{ x, y, scale }} className="relative">
             {w.cutout ? (
               <div className="flex items-end justify-center [perspective:900px]" style={{ height: mobile ? '68svh' : '82svh', width: mobile ? 'calc(68svh * .38)' : 'calc(86svh * .38)' }}>
                 <motion.img src={w.cutout} alt="" style={{ rotateY: photoRot }} className="max-h-full max-w-full object-contain drop-shadow-[0_30px_30px_rgb(40_20_10/.35)]" />
@@ -173,7 +181,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
 
         <div className="relative z-0 -mt-[100svh]">
           {/* 1 · the name, huge, behind the bottle */}
-          <section className={`relative flex min-h-svh flex-col items-center px-4 pb-10 text-center ${mobile ? 'justify-start pt-[84px]' : 'justify-center pt-16'}`}>
+          <section className={`relative flex min-h-svh flex-col items-center px-4 pb-10 text-center ${portrait ? 'justify-start pt-[84px]' : 'justify-center pt-16'}`}>
             <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, type: 'spring', stiffness: 80, damping: 18 }}>
               {nameLines.map((l, i) => (
                 <div key={i} className="font-display font-black leading-[0.9] tracking-tight" style={{ fontSize: titlePx, color: accent }}>{l}</div>

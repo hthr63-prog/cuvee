@@ -55,7 +55,7 @@ export function TastingJournal() {
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
           <div><dt className="text-sm text-mist">טעימות</dt><dd className="num font-display text-4xl">{fmt.format(s.journal.length)}</dd></div>
           <div><dt className="text-sm text-mist">ציון ממוצע</dt><dd className="num font-display text-4xl">{avg ? avg.toFixed(1) : '—'}</dd></div>
-          {best && <div className="min-w-0"><dt className="text-sm text-mist">הבקבוק הטוב ביותר</dt><dd className="truncate font-display text-2xl leading-[1.6]">{wine(best.wineId)?.name} <span className="num text-gold-2">{best.score}</span></dd></div>}
+          {best && <div className="min-w-0"><dt className="text-sm text-mist">הבקבוק הטוב ביותר</dt><dd className="flex min-w-0 gap-2 font-display text-2xl leading-[1.6]"><span className="truncate">{wine(best.wineId)?.name}</span><span className="num shrink-0 text-gold-2">{best.score}</span></dd></div>}
         </dl>
         <div className="flex flex-wrap gap-2">
           <div className="inline-flex rounded-full border border-white/10 p-1">
@@ -86,7 +86,7 @@ export function TastingJournal() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="truncate font-display text-xl leading-tight">{w.name} <span className="num text-mist">{w.vintage}</span></div>
+                      <div className="flex min-w-0 gap-1.5 font-display text-xl leading-tight"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></div>
                       <div className="text-xs text-mist">{new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(parse(t.date))}{t.pairing && <> · עם {t.pairing}</>}</div>
                     </div>
                     <ScoreRing score={t.score} />
@@ -94,7 +94,7 @@ export function TastingJournal() {
                   <div className="mt-2 flex items-center gap-3">
                     <div className="h-[74px] w-[74px] shrink-0"><Radar values={AXES.map(a => t[a.k])} size={74} compact /></div>
                     <dl className="grid flex-1 grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
-                      {AXES.map(a => <div key={a.k} className="flex items-baseline gap-2"><dt className="text-mist">{a.label}</dt><dd className="num font-medium text-alabaster">{t[a.k]}</dd></div>)}
+                      {AXES.map(a => <div key={a.k} className="flex max-w-[10.5rem] items-baseline justify-between gap-3"><dt className="text-mist">{a.label}</dt><dd className="num w-4 text-center font-medium text-alabaster">{t[a.k]}</dd></div>)}
                     </dl>
                   </div>
                   {t.notes && <p className="mt-2 text-sm leading-relaxed text-alabaster/80">{t.notes}</p>}

@@ -92,7 +92,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
           <button type="button" onClick={onClose} className="min-h-10 shrink-0 rounded-full border border-white/15 bg-obsidian/80 px-4 text-sm backdrop-blur hover:border-gold/60">החזרה למקרר</button>
           <div className="mx-auto min-w-0 truncate rounded-full border border-white/10 bg-obsidian/80 px-4 py-2 text-center text-sm backdrop-blur">
             <span className="font-display text-lg">מדף {index + 1}</span>
-            <span className="text-mist"> · {zone.name} · </span>
+            <span className="text-mist"><span className="max-sm:hidden"> · {zone.name}</span> · </span>
             <span className="num" style={{ color: c }}>{temp}°</span>
             <span className="num text-mist"> · {count}/{sh.slots}</span>
           </div>

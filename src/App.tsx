@@ -305,7 +305,7 @@ function CellarDetails() {
                 <motion.li key={b.uid} initial={{ opacity: 0, x: 40 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05, type: 'spring', stiffness: 140, damping: 20 }}>
                   <button type="button" onClick={() => select(b.uid)} className="flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-white/[0.04]">
                     <BottleImage wine={w} className="h-14 w-auto shrink-0" />
-                    <span className="min-w-0 flex-1"><span className="block truncate">{w.name} <span className="num text-mist">{w.vintage}</span></span>
+                    <span className="min-w-0 flex-1"><span className="flex min-w-0 gap-1.5"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></span>
                       <span className="num block text-xs text-mist">שיא עד {w.peakTo} · לשתות עד {w.drinkTo}</span></span>
                     <span className="shrink-0 text-xs" style={{ color: STATUS[st].color }}>{STATUS[st].label}</span>
                   </button>

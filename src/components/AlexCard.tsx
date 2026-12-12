@@ -206,7 +206,7 @@ export function AlexCard() {
       {/* what to ask: at the start, then what is worth asking next */}
       <AnimatePresence mode="wait">
         {!busy && (
-          <motion.div key={log.length} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="scrollbar-none relative -mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap">
+          <motion.div key={log.length} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="scrollbar-none relative -mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-1 pe-6 [mask-image:linear-gradient(to_left,#000_calc(100%-28px),transparent)] sm:flex-wrap sm:pe-1 sm:[mask-image:none]">
             {(log.length ? log[last]?.follow ?? [] : ASK).map(a => (
               <button key={a} type="button" onClick={() => send(a)} className="min-h-11 shrink-0 rounded-full border border-white/12 bg-black/10 px-4 text-sm transition-colors hover:border-gold/60 hover:text-gold-2">{a}</button>
             ))}

@@ -40,7 +40,7 @@ export function ShelfEditor() {
       <div className="mx-auto max-w-md rounded-[22px] border border-white/15 bg-gradient-to-b from-black/50 to-black/20 p-2.5 shadow-[inset_0_0_40px_rgba(0,0,0,.6)]">
         {model.zones.map((z, zi) => (
           <div key={zi} className={zi ? 'mt-2 border-t-2 border-dashed border-white/15 pt-2' : ''}>
-            {model.zones.length > 1 && <div className="mb-1 flex justify-between px-1 text-[11px] text-mist"><span>{z.name}</span><span className="num">{s.zoneTemps[s.modelId]?.[zi] ?? z.temp}°C</span></div>}
+            {model.zones.length > 1 && <div className="mb-1 flex justify-between px-1 text-xs text-mist"><span>{z.name}</span><span className="num">{s.zoneTemps[s.modelId]?.[zi] ?? z.temp}°C</span></div>}
             <ul className="grid gap-1">
               {model.shelves.map((x, i) => x.zone !== zi ? null : (
                 <li key={i}>
@@ -79,7 +79,7 @@ export function ShelfEditor() {
                               say(!n ? 'המדף הוצא' : free >= n ? `המדף הוצא · ${n} בקבוקים עברו למקום פנוי` : `המדף הוצא · ${n - free} בקבוקים עברו למגש, אין מקום פנוי`)
                             }}>הוצאה</Tool>
                         </div>
-                        {zoneCount(x.zone) <= 1 && <p className="px-2 pb-2 text-[11px] text-mist">זה המדף האחרון ב{model.zones[x.zone].name}, ולכן אי אפשר להוציא אותו.</p>}
+                        {zoneCount(x.zone) <= 1 && <p className="px-2 pb-2 text-xs text-mist">זה המדף האחרון ב{model.zones[x.zone].name}, ולכן אי אפשר להוציא אותו.</p>}
                       </motion.div>
                     )}
                   </AnimatePresence>
