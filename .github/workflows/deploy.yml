@@ -1,7 +1,7 @@
 name: פרסום האתר
 # Builds the site and publishes it to GitHub Pages on every push to main.
-# The Firebase key comes from the repository's secrets (Settings → Secrets and variables → Actions → FIREBASE_API_KEY),
-# so it is never in the code or its history.
+# The Firebase settings come from the repository's secrets (Settings → Secrets and variables → Actions:
+# FIREBASE_API_KEY and FIREBASE_PROJECT_ID), so they are never in the code or its history.
 on:
   push:
     branches: [main]
@@ -31,14 +31,17 @@ jobs:
       - name: הכנסת המפתח מהכספת
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
           if [ -z "$FIREBASE_API_KEY" ]; then echo "::error::חסר הסוד FIREBASE_API_KEY בהגדרות המאגר (Settings → Secrets and variables → Actions)"; exit 1; fi
+          if [ -z "$FIREBASE_PROJECT_ID" ]; then echo "::error::חסר הסוד FIREBASE_PROJECT_ID בהגדרות המאגר (Settings → Secrets and variables → Actions)"; exit 1; fi
           python3 - <<'PY'
           import os, re
           p = 'dist/config.js'
           s = open(p, encoding='utf-8').read()
-          s, n = re.subn(r'''(key\s*:\s*)(['"])[^'"]*\2''', lambda m: m.group(1) + m.group(2) + os.environ['FIREBASE_API_KEY'] + m.group(2), s, count=1)
-          assert n == 1, 'key line not found in config.js'
+          for field, env in (('key', 'FIREBASE_API_KEY'), ('project', 'FIREBASE_PROJECT_ID')):
+              s, n = re.subn(r'''(\b%s\s*:\s*)(['"])[^'"]*\2''' % field, lambda m: m.group(1) + m.group(2) + os.environ[env].strip() + m.group(2), s, count=1)
+              assert n == 1, field + ' line not found in config.js'
           open(p, 'w', encoding='utf-8').write(s)
           PY
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0

@@ -114,14 +114,16 @@ The same code also runs as an ordinary website, for anyone, with no Claude accou
 
 - The site: `https://hthr63-prog.github.io/cuvee/`. It is built and published by `.github/workflows/deploy.yml` on every push to `main`.
 - Accounts: Firebase Auth e-mail/password, through REST. The address is made up from a hash of the username (`u<hash>.<v>@cuvee.app`), so nobody types an e-mail.
-- Data: Firestore, in the project `trip-split-91938` (shared with Rechiluta), under `cuvee_names`, `cuvee_cellars` and `cuvee_admins`. The rules are in `firestore-cuvee.rules`.
+- Data: Firestore, in Cuvée's own Firebase project (shared with no other app), under `cuvee_names`, `cuvee_cellars` and `cuvee_admins`. The rules are in `firestore-cuvee.rules`.
 - Admin: the account whose id has a document in `cuvee_admins`. It sees every user and can reset a password. A reset creates a new sign-in with a temporary password and points the name at it, and the person must then choose their own password.
 - **Without Claude** the AI features (Alex, label recognition, market prices, the fridge search) are not available. Bottles are added by typing.
 - `public/config.js` keeps the key empty in the repository. Inside Claude it stays empty, and the app then uses Claude's own accounts.
 
 ### One-time setup
-1. Repository settings → Secrets and variables → Actions → New repository secret: `FIREBASE_API_KEY` (the Web API key of trip-split-91938, from Firebase Console → Project settings).
-2. Settings → Pages → Source: GitHub Actions.
-3. Firebase Console → Firestore Database → Rules: paste the block from `firestore-cuvee.rules` beside the existing rules → Publish.
-4. Sign up on the site. Your id is shown in the account menu. In Firebase Console → Firestore → start the collection `cuvee_admins` with a document whose id is your id (no fields needed).
-5. To move the cellar from the Claude version: Account → "העברת המרתף בין חשבונות" → copy the code there, paste it on the site.
+1. Create a new Firebase project for Cuvée (console.firebase.google.com → Add project). In it: Authentication → Sign-in method → turn on Email/Password; Firestore Database → Create database (production mode); Project settings → add a Web app.
+2. Repository settings → Secrets and variables → Actions → two repository secrets: `FIREBASE_API_KEY` (the Web API key) and `FIREBASE_PROJECT_ID` (the project ID), both from Firebase Console → Project settings.
+3. Recommended: in Google Cloud → APIs & Services → Credentials, limit the key to the website `https://hthr63-prog.github.io/*`.
+4. Settings → Pages → Source: GitHub Actions.
+5. Firebase Console → Firestore Database → Rules: replace everything with `firestore-cuvee.rules` → Publish.
+6. Sign up on the site. Your id is shown in the account menu. In Firebase Console → Firestore → start the collection `cuvee_admins` with a document whose id is your id (no fields needed).
+7. To move the cellar from the Claude version: Account → "העברת המרתף בין חשבונות" → copy the code there, paste it on the site.
