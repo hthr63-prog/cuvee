@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
-import type { Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine } from './types'
+import type { Activity, Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine, Wish } from './types'
 import { COOLERS, coolerById, fridgeModel, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { followShelf } from './compose'
@@ -16,9 +16,13 @@ type Action =
   | { t: 'shelf'; op: ShelfOp | { k: 'reset' } }
   | { t: 'temp'; zone: number; value: number }
   | { t: 'move'; uid: string; to: Slot }
-  | { t: 'add'; wine: Wine; slot: Slot | null; count?: number; uid?: string }
-  | { t: 'remove'; uid: string }
-  | { t: 'taste'; tasting: Tasting; openUid?: string; wine?: Wine }
+  | { t: 'add'; wine: Wine; slot: Slot | null; count?: number; uid?: string; by?: string }
+  | { t: 'add-many'; items: { wine: Wine; count: number }[]; by?: string }
+  | { t: 'remove'; uid: string; by?: string }
+  | { t: 'taste'; tasting: Tasting; openUid?: string; wine?: Wine; by?: string }
+  | { t: 'wish-add'; wish: Wish }
+  | { t: 'wish-remove'; id: string }
+  | { t: 'seen'; keys: string[] }
   | { t: 'prefs'; prefs: Prefs }
   | { t: 'fridge-add'; modelId: string; name: string }
   | { t: 'fridge-switch'; id: string }
@@ -27,7 +31,7 @@ type Action =
   | { t: 'share-load'; id: string; p: Payload; share: FridgeShare }
   | { t: 'share-set'; id: string; share: FridgeShare | null }
   | { t: 'share-join'; p: Payload; share: FridgeShare }
-  | { t: 'to-fridge'; uid: string; fridgeId: string }
+  | { t: 'to-fridge'; uid: string; fridgeId: string; by?: string }
   | { t: 'model-add'; model: CoolerModel; use?: boolean }
   | { t: 'lang'; lang: Lang }
   | { t: 'load'; saved: Saved }
@@ -109,6 +113,13 @@ function withShared(s: Saved, p: Payload): Saved {
   return add.length || models.length ? { ...s, customWines: [...s.customWines, ...add], customModels: [...s.customModels, ...models] } : s
 }
 
+/** A shared fridge remembers who did what (the last 60 things). */
+function logged(f: Fridge, by: string | undefined, what: Activity['what'], w: Wine | undefined, n = 1): Fridge {
+  if (!f.share || !w) return f
+  const e: Activity = { id: uid(), at: Date.now(), by: by || 'מישהו', what, wineId: w.id, wine: `${w.name}${w.vintage ? ' ' + w.vintage : ''}`, ...(n > 1 ? { n } : {}) }
+  return { ...f, log: [...(f.log ?? []), e].slice(-60) }
+}
+
 function onActive(s: Saved, fn: (f: Fridge) => Fridge): Saved {
   return { ...s, fridges: s.fridges.map(f => (f.id === s.active ? fn(f) : f)) }
 }
@@ -137,16 +148,42 @@ function reduce(s: Saved, a: Action): Saved {
       const customWines = a.wine.custom && !s.customWines.some(w => w.id === a.wine.id) ? [...s.customWines, a.wine] : s.customWines
       const add: Bottle[] = Array.from({ length: a.count ?? 1 }, (_, i) => ({ uid: i === 0 && a.uid ? a.uid : uid(), wineId: a.wine.id, slot: i === 0 ? a.slot : null, addedAt: Date.now() + i }))
       const n = { ...s, customWines }
-      return onActive(n, f => fit({ ...f, bottles: [...f.bottles, ...add] }, n))
+      return onActive(n, f => logged(fit({ ...f, bottles: [...f.bottles, ...add] }, n), a.by, 'add', a.wine, add.length))
+    }
+    case 'add-many': {
+      const mine = new Set(s.customWines.map(w => w.id))
+      const customWines = [...s.customWines, ...a.items.map(i => i.wine).filter(w => w.custom && !mine.has(w.id) && mine.add(w.id))]
+      const n = { ...s, customWines }
+      let t = Date.now()
+      const add: Bottle[] = a.items.flatMap(i => Array.from({ length: i.count }, () => ({ uid: uid(), wineId: i.wine.id, slot: null, addedAt: t++ })))
+      return onActive(n, f => a.items.reduce((g, i) => logged(g, a.by, 'add', i.wine, i.count), fit({ ...f, bottles: [...f.bottles, ...add] }, n)))
     }
     case 'remove':
-      return onActive(s, f => ({ ...f, bottles: f.bottles.filter(b => b.uid !== a.uid) }))
+      return onActive(s, f => {
+        const b = f.bottles.find(x => x.uid === a.uid)
+        return logged({ ...f, bottles: f.bottles.filter(x => x.uid !== a.uid) }, a.by, 'out', b && findWine(s)(b.wineId))
+      })
+    case 'wish-add':
+      return { ...s, wish: [...(s.wish ?? []).filter(x => x.id !== a.wish.id), a.wish] }
+    case 'wish-remove':
+      return { ...s, wish: (s.wish ?? []).filter(x => x.id !== a.id) }
+    case 'seen': {
+      const now = Date.now(), seen = { ...s.seen }
+      for (const k of a.keys) seen[k] = now
+      // forget what was seen over a year ago
+      for (const k of Object.keys(seen)) if (now - seen[k] > 365 * 864e5) delete seen[k]
+      return { ...s, seen }
+    }
     case 'prefs':
       return { ...s, prefs: { ...a.prefs, at: Date.now() } }
     case 'taste': {
       // a wine tasted elsewhere (not in the cellar) is kept, so the journal knows it
       const customWines = a.wine?.custom && !s.customWines.some(w => w.id === a.wine!.id) ? [...s.customWines, a.wine] : s.customWines
-      return onActive({ ...s, customWines, journal: [a.tasting, ...s.journal] }, f => (a.openUid ? { ...f, bottles: f.bottles.filter(b => b.uid !== a.openUid) } : f))
+      const n = { ...s, customWines, journal: [a.tasting, ...s.journal] }
+      return onActive(n, f => {
+        if (!a.openUid || !f.bottles.some(b => b.uid === a.openUid)) return f
+        return logged({ ...f, bottles: f.bottles.filter(b => b.uid !== a.openUid) }, a.by, 'drink', findWine(n)(a.tasting.wineId))
+      })
     }
     case 'fridge-add': {
       const f: Fridge = { id: uid(), name: a.name, modelId: a.modelId, temps: defaultTemps(a.modelId), bottles: [] }
@@ -180,10 +217,11 @@ function reduce(s: Saved, a: Action): Saved {
       const src = s.fridges.find(f => f.bottles.some(b => b.uid === a.uid))
       const b = src?.bottles.find(x => x.uid === a.uid)
       if (!src || !b || src.id === a.fridgeId) return s
+      const w = findWine(s)(b.wineId)
       return {
         ...s, fridges: s.fridges.map(f =>
-          f.id === src.id ? { ...f, bottles: f.bottles.filter(x => x.uid !== a.uid) }
-            : f.id === a.fridgeId ? fit({ ...f, bottles: [...f.bottles, { ...b, slot: null }] }, s) : f),
+          f.id === src.id ? logged({ ...f, bottles: f.bottles.filter(x => x.uid !== a.uid) }, a.by, 'moved', w)
+            : f.id === a.fridgeId ? logged(fit({ ...f, bottles: [...f.bottles, { ...b, slot: null }] }, s), a.by, 'add', w) : f),
       }
     }
     case 'model-add': {
@@ -255,10 +293,12 @@ export function CellarProvider({ me, ls, adopt, children }: { me: Me; ls: string
   const shares = useRef<ReturnType<typeof startShareSync> | null>(null)
   const [lostNote, setLost] = useState<string | null>(null)
   // shared-fridge actions also land on the latest copy at once, so the sync reads what it just wrote
+  // what someone does to bottles carries their name, for the shared fridges' activity
   const act = useMemo(() => (a: Action) => {
+    if (a.t === 'add' || a.t === 'add-many' || a.t === 'remove' || a.t === 'taste' || a.t === 'to-fridge') a = { ...a, by: a.by ?? me.name }
     if (a.t.startsWith('share-')) latest.current = reducer(latest.current, a)
     dispatch(a)
-  }, [])
+  }, [me.name])
 
   useEffect(() => {
     if (me.mode === 'device') { setAccount({ status: 'local' }); return }

@@ -6,6 +6,7 @@ import { coolerById } from '../data/modelsData'
 import { Sheet } from './Sheet'
 import { ChangePassword, useAuth } from './AuthGate'
 import { AdminPanel, FireAdmin } from './AdminPanel'
+import { Backup } from './Backup'
 import { Transfer } from './Transfer'
 import { InstallHelp } from './InstallHelp'
 import { LegalLinks } from './Legal'
@@ -132,6 +133,7 @@ export function AccountButton() {
 
           {me.owner && me.mode === 'cloud' && env?.db && <AdminPanel db={env.db} self={me.id} />}
           {me.owner && me.mode === 'fire' && <FireAdmin self={me.key} />}
+          <Backup />
           <Transfer />
           {me.mode === 'fire' && !me.owner && (
             <p className="mt-6 flex flex-wrap items-center gap-2 text-xs text-mist">המזהה שלך:

@@ -9,6 +9,7 @@ import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ask, newCtx, prefsLine, type Ctx, type Entry } from '../lib/sommelier/engine'
 import { ALCOHOL_WARNING } from './Legal'
+import { WishMini } from './Shopping'
 import { BottleImage } from './BottleImage'
 
 const ASK = ['מה לפתוח הערב?', 'מה מתאים לסטייק?', 'רוזה ישראלי עד 100 ₪', 'מה כדאי לשתות השנה?', 'מה אני אוהב?', 'מתנה לחבר שמבין ביין', 'מה ההבדל בין מרלו לקברנה?']
@@ -185,6 +186,7 @@ export function AlexCard() {
                         {w.market?.url ? (
                           <a href={w.market.url} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5"><span className="num block text-sm text-gold-2">{ils(w.price)}</span><span className="block text-[11px] text-mist">{w.market.store} ↗</span></a>
                         ) : <span className="num shrink-0 px-2 text-sm text-gold-2">{ils(w.price)}</span>}
+                        <WishMini wine={w} />
                       </div>
                     ))}
                     <p className="text-[11px] text-mist/80">מחירים מאתרי החנויות, לתאריך שנבדק · {ALCOHOL_WARNING}</p>

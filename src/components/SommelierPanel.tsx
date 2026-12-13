@@ -6,6 +6,7 @@ import { MEALS, MOODS, PALATE_AXES, STATUS, TYPE_LABEL, ils, palate, suggestBuys
 import { tonight } from '../lib/sommelier/engine'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
+import { WishMini } from './Shopping'
 import { BottleImage } from './BottleImage'
 import { Radar } from './Bits'
 import { MagneticButton } from './MagneticButton'
@@ -121,6 +122,7 @@ export function SommelierPanel() {
                   <div className="truncate">{w.name}</div>
                   <div className="truncate text-xs text-mist">{w.region} · {w.varietal} · <span className="num">{ils(w.price)}</span></div>
                 </div>
+                <WishMini wine={w} />
                 <div className="w-16 shrink-0 text-end">
                   <div className="num text-sm text-gold-2">{match}%</div>
                   <div className="mt-1 h-1 rounded-full bg-white/10" dir="ltr"><motion.div className="h-full rounded-full bg-gold" initial={{ width: 0 }} whileInView={{ width: `${match}%` }} viewport={{ once: true }} transition={{ type: 'spring', stiffness: 60, damping: 16 }} /></div>

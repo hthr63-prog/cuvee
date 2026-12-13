@@ -6,6 +6,7 @@ import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
 import { useCellar } from '../lib/store'
 import { ALCOHOL_WARNING } from './Legal'
 import { useUi } from '../lib/ui'
+import { WishButton } from './Shopping'
 import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
 import { KASHRUT_LABEL, KASHRUT_ORDER, SIZES, SIZE_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
@@ -313,6 +314,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => setRating(b.uid)} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>פתחנו את הבקבוק · דירוג</motion.button>
                   {here !== zi && <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={relocate} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>להעביר לאזור המומלץ</motion.button>}
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (!sure) { setSure(true); return } dispatch({ t: 'remove', uid: b.uid }); select(null); say(`${w.name} הוסר מהמקרר`) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
+                  <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
                 </div>
                 {s.fridges.length > 1 && (
                   <div className="mt-4 flex flex-wrap items-center gap-2 text-[15px]">
@@ -343,6 +345,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                 <div className="mt-9 flex flex-wrap gap-2">
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={onClose} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>חזרה</motion.button>
                   {w.market?.url && <a href={w.market.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>לחנות ↗</a>}
+                  <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
                 </div>
                 <p className="mt-4 text-xs opacity-60">המחיר מאתר החנות, לתאריך שנבדק, ואינו הצעה למכירה · {ALCOHOL_WARNING}</p>
               </motion.div>
@@ -408,7 +411,9 @@ export function WineStory() {
             <TastingForm wine={rw} submitLabel="שמירה והוצאה מהמקרר" onSave={t => {
               dispatch({ t: 'taste', tasting: t, openUid: rb.uid })
               setRating(null); select(null)
-              say(`נשמר ביומן הטעימות · ${t.score} נק׳`)
+              // the last bottle of a wine loved: Alex offers it again on the shopping list
+              const last = !s.fridges.some(f => f.bottles.some(x => x.uid !== rb.uid && x.wineId === rb.wineId))
+              say(last && t.score >= 88 ? `נשמר ביומן · ${t.score} נק׳. זה היה הבקבוק האחרון: אלכס מציע אותו ברשימת הקניות` : `נשמר ביומן הטעימות · ${t.score} נק׳`)
             }} />
           </div>
         )}

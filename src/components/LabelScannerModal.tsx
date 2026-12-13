@@ -9,6 +9,8 @@ import { Sheet } from './Sheet'
 import { BottleImage } from './BottleImage'
 import { MagneticButton } from './MagneticButton'
 import { ManualEntry } from './ManualEntry'
+import { ScanMany } from './ScanMany'
+import { WishButton } from './Shopping'
 import { findInCatalog } from '../lib/catalogSearch'
 import { cropLabel, cutoutBottle, photoToDataUrl } from '../lib/photo'
 import { aiError, canRecognize, recognize } from '../lib/ai'
@@ -83,6 +85,7 @@ export function LabelScannerModal() {
   const waiting = scanner.slot ? s.bottles.filter(b => !b.slot) : []
   const model = s.model
   const [tab, setTab] = useState<'scan' | 'manual'>('scan')
+  const [many, setMany] = useState(false)
   const [turn, setTurn] = useState(0)
   const [phase, setPhase] = useState<'idle' | 'scanning' | 'done'>('idle')
   const [step, setStep] = useState(0)
@@ -103,7 +106,7 @@ export function LabelScannerModal() {
   useEffect(() => { const t = setTimeout(() => setPreview(manual), 450); return () => clearTimeout(t) }, [manual])
 
   useEffect(() => {
-    if (scanner.open) { setTab(scanner.tab); setPhase('idle'); setStep(0); setCount(1); setImgs({ front: null, back: null }); setFound(null); setInList(null); setAiErr(''); files.current = { front: null, back: null } }
+    if (scanner.open) { setTab(scanner.tab); setMany(false); setPhase('idle'); setStep(0); setCount(1); setImgs({ front: null, back: null }); setFound(null); setInList(null); setAiErr(''); files.current = { front: null, back: null } }
     else ctl.current?.abort()
   }, [scanner.open, scanner.tab])
 
@@ -218,8 +221,18 @@ export function LabelScannerModal() {
             </button>
           ))}
         </div>
+        {tab === 'scan' && !scanner.slot && (
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="מה מצלמים">
+            {([false, true] as const).map(m => (
+              <button key={String(m)} type="button" aria-pressed={many === m} onClick={() => setMany(m)}
+                className={`min-h-10 rounded-full border px-3.5 text-sm transition ${many === m ? 'border-gold/60 bg-gold/10 text-alabaster' : 'border-white/10 text-mist hover:border-white/25'}`}>
+                {m ? 'כמה בקבוקים בתמונה' : 'בקבוק אחד'}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {tab === 'scan' ? (
+        {tab === 'scan' && many && !scanner.slot ? <ScanMany aiOK={aiOK} /> : tab === 'scan' ? (
           <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
             <div>
               <div className="grid grid-cols-2 gap-3">
@@ -313,6 +326,7 @@ export function LabelScannerModal() {
                 {Count}
                 <MagneticButton variant="gold" disabled={!manual} onClick={() => manual && add(manual)}>הוספה למדף</MagneticButton>
               </div>
+              {manual && <WishButton wine={manual} className="self-start" />}
             </div>
           </div>
         )}

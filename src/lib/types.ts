@@ -118,6 +118,21 @@ export interface Fridge {
   shelves?: Shelf[]
   /** shared with other accounts (public site): the shared copy's id, and where this copy stands */
   share?: FridgeShare
+  /** shared fridges: who put in, took out or opened what, newest last */
+  log?: Activity[]
+}
+
+/** One thing somebody did in a shared fridge. */
+export interface Activity {
+  id: string
+  at: number
+  /** the person's name */
+  by: string
+  what: 'add' | 'out' | 'drink' | 'moved'
+  wineId: string
+  /** the wine's name and vintage when it happened */
+  wine: string
+  n?: number
 }
 
 export interface FridgeShare {
@@ -150,7 +165,22 @@ export interface Saved {
   meta?: Record<string, Pick<Wine, 'kashrut' | 'size'>>
   /** the owner's taste, from the questionnaire and from what they told Alex */
   prefs?: Prefs
+  /** wines to buy: put on by hand, or from Alex's "buy again" */
+  wish?: Wish[]
+  /** price-drop and window alerts already seen (key → when) */
+  seen?: Record<string, number>
   updatedAt: number
+}
+
+/** A wine on the shopping list, and its price when it went on (to tell when it drops). */
+export interface Wish {
+  id: string
+  /** the wine card itself, so the list keeps it even when no bottle of it is left */
+  wine: Wine
+  at: number
+  price: number
+  /** how it got on the list */
+  from: 'me' | 'again'
 }
 
 /** A wine the owner remembers loving (from the catalogue, or typed in). */

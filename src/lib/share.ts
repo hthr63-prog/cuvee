@@ -5,7 +5,7 @@
  * last matched (`share.base`), so when two people change the fridge at the same time their
  * changes are merged bottle by bottle instead of one overwriting the other.
  */
-import type { Bottle, CoolerModel, Fridge, FridgeShare, Saved, Shelf, Wine } from './types'
+import type { Activity, Bottle, CoolerModel, Fridge, FridgeShare, Saved, Shelf, Wine } from './types'
 import { coolerById } from '../data/modelsData'
 import { key } from './logic'
 
@@ -19,6 +19,8 @@ export interface Payload {
   wines: Wine[]
   /** the model, when it is one somebody added by hand */
   models: CoolerModel[]
+  /** who did what (older shared copies have none) */
+  log?: Activity[]
 }
 
 /** The shared part of a fridge, always written the same way, so two equal fridges give the same text. */
@@ -30,6 +32,7 @@ export function payload(f: Fridge, s: Pick<Saved, 'customWines' | 'customModels'
     name: f.name, modelId: f.modelId, temps: f.temps, shelves: f.shelves ?? null,
     bottles: f.bottles.map(b => ({ uid: b.uid, wineId: b.wineId, slot: b.slot ? { shelf: b.slot.shelf, idx: b.slot.idx } : null, addedAt: b.addedAt })),
     wines, models: s.customModels.filter(m => m.id === f.modelId),
+    log: f.log ?? [],
   }
 }
 export const text = (p: Payload) => JSON.stringify(p)
@@ -70,13 +73,19 @@ export function merge(base: Payload, local: Payload, remote: Payload): Payload {
     name: local.name !== base.name ? local.name : remote.name,
     modelId: cabinet.modelId, shelves: cabinet.shelves, temps,
     bottles, wines: byId(remote.wines, local.wines), models: byId(remote.models, local.models),
+    log: mergeLog(remote.log, local.log),
   }
+}
+
+/** Everyone's activity together, in time order, the last 60. */
+export function mergeLog(a: Activity[] = [], b: Activity[] = []): Activity[] {
+  return [...new Map([...a, ...b].map(e => [e.id, e])).values()].sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1)).slice(-60)
 }
 
 /** The fridge as the shared copy says, keeping this copy's id. */
 export function apply(f: Fridge, p: Payload, share: FridgeShare): Fridge {
   const known = p.modelId && (p.models.some(m => m.id === p.modelId) || coolerById(p.modelId).id === p.modelId)
-  return { ...f, name: p.name, modelId: known ? p.modelId : f.modelId, temps: p.temps, shelves: p.shelves ?? undefined, bottles: p.bottles, share }
+  return { ...f, name: p.name, modelId: known ? p.modelId : f.modelId, temps: p.temps, shelves: p.shelves ?? undefined, bottles: p.bottles, share, log: p.log ?? [] }
 }
 
 type Loaded = { p: Payload; share: FridgeShare }

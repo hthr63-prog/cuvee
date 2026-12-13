@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useCellar } from './lib/store'
 import { UiProvider, useUi } from './lib/ui'
 import { coolerById } from './data/modelsData'
-import { STATUS, TYPE_COLOR, TYPE_LABEL, occupancy, status, type Status } from './lib/logic'
+import { STATUS, TYPE_COLOR, TYPE_LABEL, YEAR, occupancy, status, type Status } from './lib/logic'
 import type { WineType } from './lib/types'
 import { BottleImage } from './components/BottleImage'
 import { Bursts, Toast } from './components/Bits'
@@ -16,6 +16,7 @@ import { TastingJournal } from './components/TastingJournal'
 import { MagneticButton } from './components/MagneticButton'
 import { HeroStage } from './components/HeroStage'
 import { JoinInvite } from './components/ShareFridge'
+import { ActivityPanel, AlertPill, ShoppingPanel } from './components/Shopping'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
@@ -291,12 +292,14 @@ function CellarDetails() {
     wines.forEach(({ w }) => m.set(w.type, (m.get(w.type) ?? 0) + 1))
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [wines])
-  const alerts = wines.filter(({ w }) => ['soon', 'past'].includes(status(w)))
+  // past or near the end of the window first, then those that reach their peak this year
+  const alerts = [...wines.filter(({ w }) => ['soon', 'past'].includes(status(w))), ...wines.filter(({ w }) => w.peakFrom === YEAR && status(w) === 'peak')]
   const seenAlert = new Set<string>()
   const waiting = wines.filter(({ b }) => !b.slot)
 
   return (
     <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 lg:grid-cols-2">
+      <div id="notes" className="grid scroll-mt-24 content-start gap-5">
       <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length} בקבוקים</span>}>
         {alerts.length ? (
           <ul className="grid gap-1">
@@ -308,7 +311,7 @@ function CellarDetails() {
                     <BottleImage wine={w} className="h-14 w-auto shrink-0" />
                     <span className="min-w-0 flex-1"><span className="flex min-w-0 gap-1.5"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></span>
                       <span className="num block text-xs text-mist">שיא עד {w.peakTo} · לשתות עד {w.drinkTo}</span></span>
-                    <span className="shrink-0 text-xs" style={{ color: STATUS[st].color }}>{STATUS[st].label}</span>
+                    <span className="shrink-0 text-xs" style={{ color: STATUS[st].color }}>{st === 'peak' ? 'מגיע לשיא השנה' : STATUS[st].label}</span>
                   </button>
                 </motion.li>
               )
@@ -316,6 +319,8 @@ function CellarDetails() {
           </ul>
         ) : <p className="text-mist">אין בקבוקים שעומדים לצאת מחלון השתייה.</p>}
       </Panel>
+      <ActivityPanel />
+      </div>
 
       <div className="grid content-start gap-5">
         {waiting.length > 0 && (
@@ -358,6 +363,7 @@ function CellarDetails() {
             }}>הוספת בקבוק</MagneticButton>
           </div>}
         </Panel>
+        <ShoppingPanel />
       </div>
     </section>
   )
@@ -449,6 +455,7 @@ function Cellar() {
           <CoolerSettingsSheet />
         </>}
         <JoinInvite />
+        {s.fridges.length > 0 && <AlertPill />}
         <TasteQuiz />
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />

@@ -102,6 +102,35 @@ export async function recognize(images: Blob[], signal?: AbortSignal): Promise<R
   return parse(await s.json<Record<string, unknown>>(PROMPT, { images: images.slice(0, 2), signal }))
 }
 
+const MANY = `You are an expert sommelier looking at ONE photo of several wine bottles (on a table, a shelf or in a box).
+Identify every distinct wine you can see. Bottles of the same wine and vintage are ONE entry with a count.
+Use what is printed on the labels; fill the rest from your knowledge of each wine. Skip bottles whose label you cannot read at all.
+Give display names in Hebrew as an Israeli wine shop would write them.
+Reply with ONLY one JSON object, no other text:
+{"bottles": [ {"count": number of bottles of this wine in the photo,
+  "confidence": 0..1, "name": "Hebrew wine name without the winery", "nameEn": "original name", "winery": "Hebrew winery name", "wineryEn": "original winery name",
+  "country": "Hebrew", "region": "Hebrew", "varietal": "Hebrew grape(s)", "vintage": number or null, "type": "red|white|rose|sparkling|dessert", "abv": number,
+  "priceIls": typical retail price in Israel in shekels, "drinkFrom": year, "peakFrom": year, "peakTo": year, "drinkTo": year,
+  "serveTemp": °C, "decant": minutes, "body": 1-5, "tannin": 1-5, "acidity": 1-5, "sweetness": 1-5, "oak": 1-5,
+  "notes": "1-2 Hebrew sentences", "pairings": subset of ["beef","lamb","poultry","fish","seafood","pasta","cheese","spicy","veg","dessert","aperitif"],
+  "shape": "bordeaux|burgundy|champagne|flute", "glass": "#hex", "capsule": "#hex", "label": "#hex",
+  "bottleBox": {"x0":0..1,"y0":0..1,"x1":0..1,"y1":0..1} box around ONE bottle of this wine (normalised), or null } ],
+ "unreadable": number of bottles you could not identify}
+At most 24 entries.`
+
+export interface RecognizedMany { bottles: (Recognized & { count: number })[]; unreadable: number }
+/** Several bottles in one photo: each wine, how many of it, and where one of them stands. */
+export async function recognizeMany(image: Blob, signal?: AbortSignal): Promise<RecognizedMany> {
+  const s = await getSample()
+  if (!s) throw { code: 'not_granted' }
+  const r = await s.json<Record<string, unknown>>(MANY, { images: [image], signal })
+  const list = Array.isArray(r?.bottles) ? (r.bottles as Record<string, unknown>[]).filter(x => x && typeof x === 'object').slice(0, 24) : []
+  return {
+    bottles: list.map(x => ({ ...parse(x), labelBox: null, count: Math.round(num(x.count, 1, 24, 1)) })),
+    unreadable: Math.round(num(r?.unreadable, 0, 99, 0)),
+  }
+}
+
 /** Whether this view can ask Claude at all (text). */
 export async function canAsk(): Promise<boolean> {
   return !!(await getSample())
