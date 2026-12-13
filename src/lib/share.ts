@@ -170,9 +170,12 @@ export function startShareSync(h: ShareHooks) {
   const iv = window.setInterval(() => void run(), 15000)
   const vis = () => { if (document.visibilityState === 'visible') void run() }
   document.addEventListener('visibilitychange', vis)
+  // the signal is back: catch up at once
+  const back = () => void run()
+  addEventListener('online', back)
   return {
     changed() { clearTimeout(timer); timer = window.setTimeout(() => void run(), 1200) },
     now: () => run(),
-    stop() { stopped = true; clearTimeout(timer); clearInterval(iv); document.removeEventListener('visibilitychange', vis) },
+    stop() { stopped = true; clearTimeout(timer); clearInterval(iv); document.removeEventListener('visibilitychange', vis); removeEventListener('online', back) },
   }
 }

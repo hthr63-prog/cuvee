@@ -79,6 +79,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
     shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz,
   }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz])
 
+  // tests on the dev server open a bottle directly (left out of the real build)
+  if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select }
   return <C.Provider value={v}>{children}</C.Provider>
 }
 

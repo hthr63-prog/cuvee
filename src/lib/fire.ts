@@ -143,7 +143,9 @@ export async function fireSignIn(name: string, password: string) {
 export async function fireResume() {
   const me = S
   if (!me) return null
-  const doc = await getName(me.key).catch(() => undefined)
+  // no answer within a few seconds (no signal, or a weak one) counts as offline: the cellar opens from this device
+  const late = new Promise<undefined>(r => setTimeout(() => r(undefined), navigator.onLine === false ? 0 : 6000))
+  const doc = await Promise.race([getName(me.key).catch(() => undefined), late])
   if (doc === undefined) return { s: me, doc: null }   // offline: keep going on this device
   if (!doc || doc.uid !== me.uid) { if (S === me) signOut(); return null }
   return { s: me, doc }
@@ -162,7 +164,8 @@ export async function fireChangePassword(current: string, next: string) {
 
 export async function fireIsAdmin() {
   if (!S) return false
-  try { return !!(await fs(`cuvee_admins/${S.uid}`)) } catch { return false }
+  if (navigator.onLine === false) return false
+  try { return !!(await Promise.race([fs(`cuvee_admins/${S.uid}`), new Promise(r => setTimeout(() => r(null), 5000))])) } catch { return false }
 }
 
 /** Admin: everyone who signed up. */

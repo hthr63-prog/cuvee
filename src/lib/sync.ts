@@ -176,6 +176,9 @@ export function startFireSync(h: Parameters<typeof startSync>[0]) {
   const iv = window.setInterval(() => void pull(), 30000)
   const vis = () => { if (document.visibilityState === 'visible') void pull() }
   document.addEventListener('visibilitychange', vis)
+  // the signal is back: catch up at once
+  const back = () => void pull()
+  addEventListener('online', back)
 
   return {
     changed(s: Saved) {
@@ -183,6 +186,6 @@ export function startFireSync(h: Parameters<typeof startSync>[0]) {
       clearTimeout(timer)
       timer = window.setTimeout(() => void push(), 1200)
     },
-    stop() { stopped = true; clearTimeout(timer); clearInterval(iv); document.removeEventListener('visibilitychange', vis) },
+    stop() { stopped = true; clearTimeout(timer); clearInterval(iv); document.removeEventListener('visibilitychange', vis); removeEventListener('online', back) },
   }
 }

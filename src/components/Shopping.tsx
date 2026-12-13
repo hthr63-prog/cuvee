@@ -176,7 +176,7 @@ export function AlertPill() {
     <AnimatePresence>
       {show && line && !busy && (
         <motion.div role="status" initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-          className="fixed inset-x-3 top-[4.5rem] z-[80] mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/30 bg-obsidian/90 p-3 shadow-[0_20px_60px_-20px_rgb(0_0_0/.9)] backdrop-blur-xl">
+          className="fixed inset-x-3 top-[4.5rem] z-[45] mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/30 bg-obsidian/90 p-3 shadow-[0_20px_60px_-20px_rgb(0_0_0/.9)] backdrop-blur-xl">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/15 font-display text-gold-2">A</span>
           <p className="min-w-0 flex-1 text-sm leading-snug">{line}</p>
           <button type="button" onClick={go} className="min-h-10 shrink-0 rounded-full bg-gold px-3 text-sm font-medium text-obsidian">להציג</button>

@@ -9,7 +9,6 @@
  * Without Claude, a language that isn't built in falls back to English.
  */
 import type { Lang } from './types'
-import { EN } from './en'
 import { WINES, MARKET } from '../data/winesData'
 import { WINERIES } from '../data/catalog'
 import { canAsk, translate } from './ai'
@@ -190,7 +189,9 @@ export async function setLanguage(l: Lang) {
   html.dir = isRtl(l) ? 'rtl' : 'ltr'
   pending.clear()
   if (l === 'he') { dict = {}; listeners.forEach(f => f()); return }
-  const b = (base ??= { ...names(), ...EN })
+  // the English dictionary comes only for someone who switches language
+  const b = (base ??= { ...names(), ...(await import('./en')).EN })
+  if (lang !== l) return
   ai = await canAsk().catch(() => false)
   if (lang !== l) return
   // English is built in; other languages start from English and are completed by Claude

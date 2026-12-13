@@ -1,5 +1,5 @@
 import { animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useCellar } from './lib/store'
 import { UiProvider, useUi } from './lib/ui'
 import { coolerById } from './data/modelsData'
@@ -8,22 +8,54 @@ import type { WineType } from './lib/types'
 import { BottleImage } from './components/BottleImage'
 import { Bursts, Toast } from './components/Bits'
 import { CoolerTwin, tempColor } from './components/CoolerTwin'
-import { LabelScannerModal } from './components/LabelScannerModal'
-import { WineStory } from './components/WineStory'
-import { CoolerSettingsSheet } from './components/CoolerSettingsSheet'
-import { SommelierPanel } from './components/SommelierPanel'
-import { TastingJournal } from './components/TastingJournal'
 import { MagneticButton } from './components/MagneticButton'
 import { HeroStage } from './components/HeroStage'
 import { JoinInvite } from './components/ShareFridge'
 import { ActivityPanel, AlertPill, ShoppingPanel } from './components/Shopping'
+import { DecantTimers } from './components/Decant'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
 import { AuthGate, Brand, Mark } from './components/AuthGate'
 import { ConsentBanner, LegalLinks, LegalSheet } from './components/Legal'
-import { TasteQuiz } from './components/TasteQuiz'
-import { Onboarding } from './components/Onboarding'
+
+/*
+ * The first screen needs only the fridge. Everything else (the scanner, a wine's card, the
+ * settings, Alex, the journal) comes in its own file, fetched once the fridge is on screen,
+ * so the app opens faster on a phone and nothing waits when it is tapped.
+ */
+const parts = {
+  scanner: () => import('./components/LabelScannerModal'),
+  story: () => import('./components/WineStory'),
+  settings: () => import('./components/CoolerSettingsSheet'),
+  alex: () => import('./components/SommelierPanel'),
+  journal: () => import('./components/TastingJournal'),
+  quiz: () => import('./components/TasteQuiz'),
+  onboarding: () => import('./components/Onboarding'),
+  account: () => import('./components/AccountPanel'),
+}
+const LabelScannerModal = lazy(() => parts.scanner().then(m => ({ default: m.LabelScannerModal })))
+const WineStory = lazy(() => parts.story().then(m => ({ default: m.WineStory })))
+const CoolerSettingsSheet = lazy(() => parts.settings().then(m => ({ default: m.CoolerSettingsSheet })))
+const SommelierPanel = lazy(() => parts.alex().then(m => ({ default: m.SommelierPanel })))
+const TastingJournal = lazy(() => parts.journal().then(m => ({ default: m.TastingJournal })))
+const TasteQuiz = lazy(() => parts.quiz().then(m => ({ default: m.TasteQuiz })))
+const Onboarding = lazy(() => parts.onboarding().then(m => ({ default: m.Onboarding })))
+/** Fetch the rest in the quiet moment after the first screen. */
+function usePrefetch() {
+  useEffect(() => {
+    const go = () => Object.values(parts).forEach(f => void f().catch(() => { /* offline: when tapped */ }))
+    const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }
+    const t = setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 2500 }) : go()), 900)
+    return () => clearTimeout(t)
+  }, [])
+}
+/** True from the first time `on` is true: a sheet's code loads when it is first opened, then stays. */
+function useEver(on: boolean) {
+  const [ever, setEver] = useState(on)
+  useEffect(() => { if (on) setEver(true) }, [on])
+  return ever || on
+}
 
 const SECTIONS = [
   { id: 'cellar', label: 'המקרר' },
@@ -427,12 +459,26 @@ export default function App() {
   )
 }
 
+/** The sheets: each one's code comes the first time it opens (or earlier, from the prefetch). */
+function Sheets() {
+  const { scanner, selected, peek, rating, settings } = useUi()
+  usePrefetch()
+  const scan = useEver(scanner.open), story = useEver(!!(selected || peek || rating)), set = useEver(!!settings)
+  return (
+    <Suspense fallback={null}>
+      {scan && <LabelScannerModal />}
+      {story && <WineStory />}
+      {set && <CoolerSettingsSheet />}
+    </Suspense>
+  )
+}
+
 function Cellar() {
   const { s } = useCellar()
   return (
       <UiProvider>
         <Ambient />
-        <Language>{lang => !s.fridges.length ? <Onboarding key={lang} /> : <>
+        <Language>{lang => !s.fridges.length ? <Suspense fallback={<div className="min-h-svh" />}><Onboarding key={lang} /></Suspense> : <>
         <Header />
         <main key={lang}>
           <HeroStage />
@@ -440,23 +486,20 @@ function Cellar() {
           <CellarDetails />
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
             <SectionHead id="sommelier" title="אלכס, הסומלייה האישי" sub="שואלים אותו כל שאלה על היין. ממליץ מה לפתוח מתוך המקרר לפי הארוחה והאווירה, לומד מהדירוגים שלך מה כדאי לקנות, ומסמן סגנונות שפחות אהבת." />
-            <SommelierPanel />
+            <Suspense fallback={<div className="min-h-[70svh]" />}><SommelierPanel /></Suspense>
           </section>
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
             <SectionHead id="journal" title="היסטוריית טעימות" sub="כל יין ששתית, מהמקרר או מכל מקום אחר, גם מזמן: ארומה, גוף וטאנינים, חמיצות, סיומת וציון מ־100." />
-            <TastingJournal />
+            <Suspense fallback={<div className="min-h-[50svh]" />}><TastingJournal /></Suspense>
           </section>
         </main>
         </>}</Language>
         <Footer />
-        {s.fridges.length > 0 && <>
-          <LabelScannerModal />
-          <WineStory />
-          <CoolerSettingsSheet />
-        </>}
+        {s.fridges.length > 0 && <Sheets />}
         <JoinInvite />
         {s.fridges.length > 0 && <AlertPill />}
-        <TasteQuiz />
+        <DecantTimers />
+        <Suspense fallback={null}><TasteQuiz /></Suspense>
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />
         <Toast />

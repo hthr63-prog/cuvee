@@ -7,6 +7,7 @@ import { useCellar } from '../lib/store'
 import { ALCOHOL_WARNING } from './Legal'
 import { useUi } from '../lib/ui'
 import { WishButton } from './Shopping'
+import { DecantButton } from './Decant'
 import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
 import { KASHRUT_LABEL, KASHRUT_ORDER, SIZES, SIZE_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
@@ -315,6 +316,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   {here !== zi && <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={relocate} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>להעביר לאזור המומלץ</motion.button>}
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (!sure) { setSure(true); return } dispatch({ t: 'remove', uid: b.uid }); select(null); say(`${w.name} הוסר מהמקרר`) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
                   <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
+                  {w.decant > 0 && <DecantButton wine={w} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }} />}
                 </div>
                 {s.fridges.length > 1 && (
                   <div className="mt-4 flex flex-wrap items-center gap-2 text-[15px]">
