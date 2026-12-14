@@ -48,7 +48,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
   onClose: () => void; onNav: (i: number) => void
 }) {
   const { s, wine, temps } = useCellar()
-  const { select, openScanner, highlight } = useUi()
+  const { select, openScanner, highlight, ripe } = useUi()
   const sh = model.shelves[index]
   const zone = model.zones[sh.zone]
   const temp = temps[sh.zone] ?? zone.temp
@@ -140,6 +140,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
                           transition={{ type: 'spring', stiffness: 400, damping: 22 }}
                           className="relative flex h-full w-full items-end justify-center" aria-label={`${w.name} ${w.vintage}`}>
                           <span aria-hidden className="absolute -bottom-[1%] left-1/2 h-[4%] w-[46%] -translate-x-1/2 rounded-[50%] bg-black/80 blur-[3px]" />
+                          {ripe && st && <span aria-hidden className="pointer-events-none absolute inset-x-[4%] bottom-0 top-[8%] rounded-full" style={{ background: `radial-gradient(50% 50% at 50% 60%, ${st.color}99, transparent 72%)` }} />}
                           {/* "where is the bottle?": the one that was looked for glows */}
                           {highlight === b.uid && <motion.span aria-hidden data-found={b.uid} className="absolute inset-x-[6%] bottom-0 top-[4%] rounded-full" initial={{ opacity: 0 }}
                             animate={{ opacity: [0, 1, 0.35, 1, 0.35, 1, 0], transition: { duration: 2.6 } }}

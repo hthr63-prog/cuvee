@@ -30,7 +30,7 @@ export function payload(f: Fridge, s: Pick<Saved, 'customWines' | 'customModels'
     .map(w => JSON.parse(JSON.stringify(w)) as Wine).sort((a, b) => (a.id < b.id ? -1 : 1))
   return {
     name: f.name, modelId: f.modelId, temps: f.temps, shelves: f.shelves ?? null,
-    bottles: f.bottles.map(b => ({ uid: b.uid, wineId: b.wineId, slot: b.slot ? { shelf: b.slot.shelf, idx: b.slot.idx } : null, addedAt: b.addedAt })),
+    bottles: f.bottles.map(b => ({ uid: b.uid, wineId: b.wineId, slot: b.slot ? { shelf: b.slot.shelf, idx: b.slot.idx } : null, addedAt: b.addedAt, ...(b.note ? { note: b.note } : {}), ...(b.on ? { on: b.on } : {}) })),
     wines, models: s.customModels.filter(m => m.id === f.modelId),
     log: f.log ?? [],
   }
@@ -54,6 +54,11 @@ export function merge(base: Payload, local: Payload, remote: Payload): Payload {
     const was = B.get(u)
     if (!was) { if (!out.has(u)) { out.set(u, b); mine.add(u) } continue }
     if (!same(was.slot, b.slot) && out.has(u)) { out.set(u, { ...out.get(u)!, slot: b.slot }); mine.add(u) }
+    // a note or a day I wrote on a bottle
+    if ((was.note !== b.note || was.on !== b.on) && out.has(u)) {
+      const { note: _n, on: _o, ...rest } = out.get(u)!
+      out.set(u, { ...rest, ...(b.note ? { note: b.note } : {}), ...(b.on ? { on: b.on } : {}) })
+    }
   }
   const order = [...[...out.values()].filter(b => mine.has(b.uid)), ...[...out.values()].filter(b => !mine.has(b.uid))]
   const taken = new Set<string>()

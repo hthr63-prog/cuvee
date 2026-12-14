@@ -91,7 +91,7 @@ export function Bursts() {
 }
 
 export function Toast() {
-  const { toast } = useUi()
+  const { toast, undo, say } = useUi()
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[90] flex justify-center px-4" aria-live="polite">
       <AnimatePresence>
@@ -100,8 +100,10 @@ export function Toast() {
             key={toast}
             initial={{ y: 30, opacity: 0, scale: 0.95 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 20, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-            className="rounded-full border border-white/10 bg-slate/80 px-5 py-3 text-sm backdrop-blur-xl shadow-[0_20px_60px_-20px_rgb(0_0_0/.8)]"
-          >{toast}</motion.div>
+            className={`flex items-center gap-3 rounded-full border border-white/10 bg-slate/80 py-3 text-sm backdrop-blur-xl shadow-[0_20px_60px_-20px_rgb(0_0_0/.8)] ${undo ? 'pointer-events-auto ps-5 pe-2 py-1.5' : 'px-5'}`}
+          ><span>{toast}</span>
+            {undo && <button type="button" onClick={() => { undo(); say('בוטל') }} className="min-h-10 rounded-full bg-gold px-4 text-sm font-medium text-obsidian">ביטול</button>}
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

@@ -1,10 +1,12 @@
 import { locale } from '../lib/i18n'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useMemo, useState } from 'react'
-import type { Wine } from '../lib/types'
+import type { Wine, WineType } from '../lib/types'
+import { norm } from '../lib/sommelier/text'
+import { tokenRe } from '../lib/catalogSearch'
 import { ManualEntry } from './ManualEntry'
 import { MARKET } from '../data/winesData'
-import { fmt } from '../lib/logic'
+import { TYPE_LABEL, fmt } from '../lib/logic'
 import { allWines, useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { BottleImage } from './BottleImage'
@@ -38,7 +40,23 @@ export function TastingJournal() {
   const [other, setOther] = useState<Wine | null>(null)
   const pickOther = useCallback((w: Wine | null) => setOther(w), [])
   const [filter, setFilter] = useState<'all' | 'top'>('all')
-  const list = useMemo(() => s.journal.filter(t => filter === 'all' || t.score >= 90), [s.journal, filter])
+  const [q, setQ] = useState('')
+  const [sort, setSort] = useState<'date' | 'score'>('date')
+  const [kind, setKind] = useState<WineType | 'all'>('all')
+  const list = useMemo(() => {
+    const res = norm(q).split(/\s+/).filter(Boolean).map(tokenRe)
+    const out = s.journal.filter(t => {
+      if (filter === 'top' && t.score < 90) return false
+      const w = wine(t.wineId)
+      if (kind !== 'all' && w?.type !== kind) return false
+      if (!res.length) return true
+      const text = norm([w?.name, w?.nameEn, w?.winery, w?.varietal, w?.country, w?.region, w?.vintage, t.date.slice(0, 4), t.pairing, t.notes].filter(Boolean).join(' '))
+      return res.every(r => r.test(text))
+    })
+    return sort === 'score' ? [...out].sort((a, b) => b.score - a.score) : out
+  }, [s.journal, filter, q, kind, sort, wine])
+  const kinds = useMemo(() => [...new Set(s.journal.map(t => wine(t.wineId)?.type).filter((x): x is WineType => !!x))], [s.journal, wine])
+  const narrowed = !!q.trim() || kind !== 'all' || filter === 'top'
   const avg = s.journal.length ? s.journal.reduce((a, t) => a + t.score, 0) / s.journal.length : 0
   const best = [...s.journal].sort((a, b) => b.score - a.score)[0]
   // the wines in the fridges first, then everything tasted or kept before
@@ -69,6 +87,26 @@ export function TastingJournal() {
           <MagneticButton variant="gold" onClick={begin}>טעימה חדשה</MagneticButton>
         </div>
       </div>
+
+      {s.journal.length > 2 && (
+        <div className="mb-5 grid gap-3">
+          <label className="flex items-center gap-2 rounded-2xl border border-white/15 bg-black/20 px-4 focus-within:border-gold/60">
+            <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-mist" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input value={q} onChange={e => setQ(e.target.value)} type="search" enterKeyHint="search" placeholder="יין, זן, ארץ, מנה או שנה" aria-label="חיפוש ביומן"
+              className="min-h-12 w-full bg-transparent text-base outline-none placeholder:text-mist/70" />
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {kinds.length > 1 && (['all', ...kinds] as const).map(k => (
+              <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
+                className={`min-h-10 rounded-full border px-3.5 text-sm transition ${kind === k ? 'border-gold/70 bg-gold/10' : 'border-white/10 text-alabaster/75 hover:border-white/25'}`}>{k === 'all' ? 'כל הסוגים' : TYPE_LABEL[k]}</button>
+            ))}
+            <button type="button" onClick={() => setSort(x => (x === 'date' ? 'score' : 'date'))} className="ms-auto min-h-10 rounded-full px-3 text-sm text-gold-2" aria-label={sort === 'date' ? 'מיון לפי תאריך. לחיצה למיון לפי ציון' : 'מיון לפי ציון. לחיצה למיון לפי תאריך'}>
+              {sort === 'date' ? 'לפי תאריך ↓' : 'לפי ציון ↓'}
+            </button>
+          </div>
+          {narrowed && <div className="text-xs text-mist" aria-live="polite">{list.length === 1 ? 'טעימה אחת מתאימה' : `${list.length} טעימות מתאימות`} · <button type="button" onClick={() => { setQ(''); setKind('all'); setFilter('all') }} className="text-gold-2 underline-offset-2 hover:underline">ניקוי</button></div>}
+        </div>
+      )}
 
       <motion.ul layout className="grid gap-3 md:grid-cols-2" initial="h" whileInView="v" viewport={{ once: true, margin: '-80px' }} variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
         <AnimatePresence mode="popLayout">
@@ -104,7 +142,7 @@ export function TastingJournal() {
           })}
         </AnimatePresence>
       </motion.ul>
-      {!list.length && <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-mist">אין עדיין טעימות כאן.</p>}
+      {!list.length && <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-mist">{narrowed ? 'אין טעימות שמתאימות לחיפוש.' : 'אין עדיין טעימות כאן.'}</p>}
 
       <Sheet open={open} onClose={() => setOpen(false)} label="טעימה חדשה" wide>
         <div className="p-5 sm:p-7">

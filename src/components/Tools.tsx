@@ -1,12 +1,17 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useMemo, useState } from 'react'
-import type { Bottle, Wine } from '../lib/types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { Bottle, Fridge, Slot, Wine } from '../lib/types'
+import { STATUS, status } from '../lib/logic'
+import { arrange, type Move } from '../lib/arrange'
+import { localDay } from '../lib/shop'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ils } from '../lib/logic'
 import { norm } from '../lib/sommelier/text'
 import { tokenRe } from '../lib/catalogSearch'
 import { BUDGETS, giftPicks, type GiftKind, type GiftWho } from '../lib/gift'
+import { useTakeOut } from '../lib/takeout'
 import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
 import { WishMini, ago } from './Shopping'
@@ -106,6 +111,7 @@ const KEY = (id: string) => `cuvee-count:${id}`
 export function InventoryCount() {
   const { s, dispatch, wine } = useCellar()
   const { tool, setTool, openScanner, say } = useUi()
+  const takeOut = useTakeOut()
   const f = s.fridges.find(x => x.id === s.active)
   const [marks, setMarks] = useState<Record<string, Mark>>({})
   const [done, setDone] = useState(false)
@@ -140,9 +146,8 @@ export function InventoryCount() {
     close()
     say('הספירה נשמרה')
   }
-  const takeOut = () => {
-    missing.forEach(x => dispatch({ t: 'remove', uid: x.b.uid }))
-    say(missing.length === 1 ? 'בקבוק אחד יצא מהרשימה' : `${missing.length} בקבוקים יצאו מהרשימה`)
+  const takeMissing = () => {
+    takeOut(missing.map(x => x.b.uid), missing.length === 1 ? 'בקבוק אחד יצא מהרשימה' : `${missing.length} בקבוקים יצאו מהרשימה`)
     const m = { ...marks }
     missing.forEach(x => delete m[x.b.uid])
     keep(m)
@@ -224,7 +229,7 @@ export function InventoryCount() {
               <div className="rounded-2xl border border-[#e59a8a]/30 p-3">
                 <p className="text-sm">אלה סומנו כחסרים. אם נשתו או נמסרו, אפשר להוציא אותם מהרשימה:</p>
                 <ul className="mt-2 grid gap-0.5 text-sm text-mist">{missing.map(x => <li key={x.b.uid}>{x.w.name} <span className="num">{x.w.vintage}</span> · {where(x.b)}</li>)}</ul>
-                <button type="button" onClick={takeOut} className="mt-3 min-h-11 w-full rounded-full border border-[#e59a8a]/60 text-sm text-[#f0b5a8] hover:bg-[#e59a8a]/10">{missing.length === 1 ? 'להוציא את החסר מהרשימה' : `להוציא את ${missing.length} החסרים מהרשימה`}</button>
+                <button type="button" onClick={takeMissing} className="mt-3 min-h-11 w-full rounded-full border border-[#e59a8a]/60 text-sm text-[#f0b5a8] hover:bg-[#e59a8a]/10">{missing.length === 1 ? 'להוציא את החסר מהרשימה' : `להוציא את ${missing.length} החסרים מהרשימה`}</button>
               </div>
             ) : <p className="text-sm text-mist">אין חסרים. הרשימה תואמת את המקרר.</p>}
             <button type="button" onClick={() => { close(); openScanner(null, 'manual') }} className="min-h-11 rounded-full border border-white/15 text-sm hover:border-gold/60">יש במקרר בקבוק שלא ברשימה? להוספה</button>
@@ -316,5 +321,253 @@ export function GiftFinder() {
         </div>
       </div>
     </div>
+  )
+}
+
+/* ───────────────────────── sort my fridge ───────────────────────── */
+
+/** Alex's suggested order for the open fridge: the moves, why, and one tap to make them. */
+export function ArrangeSheet() {
+  const { s, dispatch, wine, temps } = useCellar()
+  const { tool, setTool, say } = useUi()
+  const [plan, setPlan] = useState<Move[] | null>(null)
+  const [done, setDone] = useState<Set<string>>(new Set())
+  const [applied, setApplied] = useState(false)
+  useEffect(() => {
+    if (tool !== 'arrange') return
+    setPlan(arrange(s.model, temps, s.bottles, wine)); setApplied(false); setDone(new Set())
+  }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
+  const moves = plan ?? []
+  const where = (x: Slot | null) => (x ? `מדף ${x.shelf + 1} · מקום ${x.idx + 1}` : 'המגש')
+  const apply = () => {
+    const to = Object.fromEntries(moves.map(m => [m.uid, m.to]))
+    const back = Object.fromEntries(moves.map(m => [m.uid, m.from]))
+    dispatch({ t: 'arrange', slots: to })
+    setApplied(true)
+    say(moves.length === 1 ? 'בקבוק אחד הועבר' : `${moves.length} בקבוקים הועברו`, () => { dispatch({ t: 'arrange', slots: back }); setTool(null) })
+  }
+  return (
+    <Sheet open={tool === 'arrange'} onClose={() => setTool(null)} label="סדר לי את המקרר" wide>
+      <div className="p-5 sm:p-7">
+        <h2 className="font-display text-3xl">סדר לי את המקרר</h2>
+        <p className="mt-1 pe-12 text-sm text-mist">אלכס מציע: לבנים ומבעבעים באזור הקר, אדומים בחם. בכל אזור, מה שכדאי לפתוח עכשיו על המדפים האמצעיים שהכי נוח להגיע אליהם, והצעירים רחוק יותר. מה שכבר במקום טוב נשאר.</p>
+        {!moves.length ? (
+          <p className="mt-5 rounded-2xl border border-gold/30 bg-gold/[0.05] p-4">המקרר כבר מסודר טוב. אין מה להזיז.</p>
+        ) : (
+          <>
+            <div className="mt-5 flex items-baseline justify-between text-sm">
+              <span>{applied ? 'עכשיו מעבירים גם במקרר האמיתי. מסמנים כל בקבוק שהועבר:' : moves.length === 1 ? 'העברה אחת' : `${moves.length} העברות`}</span>
+              {applied && <span className="num text-mist">{done.size}/{moves.length}</span>}
+            </div>
+            <ul className="mt-2 grid gap-1.5">
+              {moves.map(m => {
+                const ok = done.has(m.uid)
+                return (
+                  <li key={m.uid} className={`flex items-center gap-3 rounded-2xl border p-1.5 transition ${ok ? 'border-white/[0.05] opacity-55' : 'border-white/10'}`}>
+                    <BottleImage wine={m.wine} className="h-12 w-auto shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex min-w-0 gap-1.5"><span className="truncate">{m.wine.name}</span><span className="num shrink-0 text-mist">{m.wine.vintage}</span></span>
+                      <span className="num block text-xs"><span className="text-mist">{where(m.from)}</span> <span aria-hidden className="text-gold-2">←</span><span className="sr-only">אל</span> <span className="text-gold-2">{where(m.to)}</span></span>
+                      <span className="block text-xs text-mist">{m.why}</span>
+                    </span>
+                    {applied && <button type="button" aria-pressed={ok} aria-label={`${m.wine.name}: הועבר`} onClick={() => setDone(d => { const n = new Set(d); if (ok) n.delete(m.uid); else n.add(m.uid); return n })}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-base ${ok ? 'border-gold bg-gold text-obsidian' : 'border-white/20'}`}>✓</button>}
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="sticky bottom-0 -mx-5 mt-4 flex gap-2 border-t border-white/[0.07] bg-slate/95 px-5 py-3 backdrop-blur sm:-mx-7 sm:px-7">
+              {applied
+                ? <button type="button" onClick={() => setTool(null)} className="min-h-12 flex-1 rounded-full bg-gold text-sm font-medium text-obsidian">{done.size === moves.length ? 'סיימתי' : 'סגירה'}</button>
+                : <>
+                  <button type="button" onClick={apply} className="min-h-12 flex-1 rounded-full bg-gold text-sm font-medium text-obsidian">לסדר ({moves.length})</button>
+                  <button type="button" onClick={() => setTool(null)} className="min-h-12 rounded-full border border-white/15 px-5 text-sm">לא עכשיו</button>
+                </>}
+            </div>
+          </>
+        )}
+      </div>
+    </Sheet>
+  )
+}
+
+/* ───────────────────────── a map to print ───────────────────────── */
+
+/** The fridge on paper: every shelf and what stands on it. */
+function MapSheetBody({ paper = false }: { paper?: boolean }) {
+  const { s, wine, temps } = useCellar()
+  const f = s.fridges.find(x => x.id === s.active)
+  const m = s.model
+  const tray = s.bottles.filter(b => !b.slot)
+  const day = new Date().toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' })
+  return (
+    <div dir="rtl" className={paper ? 'map-paper' : 'rounded-2xl bg-[#f6f1e7] p-4 text-[#241713] sm:p-6'}>
+      <div className="flex items-baseline justify-between gap-3 border-b border-[#241713]/20 pb-2">
+        <div><div className="font-display text-2xl">{f?.name}</div><div className="text-xs opacity-70" dir="ltr">{m.brand} {m.model}</div></div>
+        <div className="text-end text-xs opacity-70">המרתף · {day}<br /><span className="num">{s.bottles.length} בקבוקים</span></div>
+      </div>
+      {m.shelves.map((sh, i) => {
+        const items = s.bottles.filter(b => b.slot?.shelf === i).sort((a, b) => a.slot!.idx - b.slot!.idx)
+        const z = m.zones[sh.zone]
+        const first = i === 0 || m.shelves[i - 1].zone !== sh.zone
+        return (
+          <div key={i} className="map-shelf">
+            {first && <div className="mt-3 text-xs font-semibold tracking-wide opacity-70">{z.name} · <span className="num">{temps[sh.zone] ?? z.temp}°</span></div>}
+            <div className="flex gap-3 border-b border-[#241713]/10 py-1.5 text-[13px]">
+              <span className="num w-14 shrink-0 font-semibold">מדף {i + 1}</span>
+              <span className="min-w-0 flex-1">{items.length ? items.map((b, k) => { const w = wine(b.wineId); return <span key={b.uid}>{k > 0 && <span className="opacity-40"> · </span>}<span className="num opacity-50">{b.slot!.idx + 1}.</span> {w?.name} <span className="num opacity-70">{w?.vintage}</span></span> }) : <span className="opacity-40">ריק</span>}</span>
+            </div>
+          </div>
+        )
+      })}
+      {tray.length > 0 && <div className="mt-3 text-[13px]"><span className="font-semibold">במגש:</span> {tray.map(b => { const w = wine(b.wineId); return `${w?.name} ${w?.vintage}` }).join(' · ')}</div>}
+    </div>
+  )
+}
+
+export function PrintMap() {
+  const { s } = useCellar()
+  const { tool, setTool, say } = useUi()
+  const open = tool === 'print'
+  const f = s.fridges.find(x => x.id === s.active)
+  // a page of its own, to share (on iPhone: share → print, or save to Files)
+  const file = async () => {
+    const el = document.querySelector('.map-paper')
+    if (!el) return
+    const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${f?.name ?? 'המקרר'}</title><style>body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;color:#241713;margin:24px;font-size:13px}.flex{display:flex;gap:12px}.font-display{font-size:22px;font-weight:600}.num{font-variant-numeric:tabular-nums}.map-shelf>div:last-child{border-bottom:1px solid #ddd;padding:5px 0}.w-14{width:56px;flex-shrink:0;font-weight:600}.opacity-40,.opacity-50,.opacity-70{opacity:.6}.text-xs{font-size:11px}.mt-3{margin-top:12px}.border-b{border-bottom:1px solid #ccc;padding-bottom:8px}.justify-between{justify-content:space-between}</style></head><body>${el.innerHTML}</body></html>`
+    const { saveFile } = await import('../lib/backup')
+    const r = await saveFile(new Blob([html], { type: 'text/html' }), `fridge-map-${new Date().toISOString().slice(0, 10)}.html`)
+    if (r === 'saved') say('המפה נשמרה כקובץ')
+  }
+  const print = () => {
+    try { window.print() } catch { say('ההדפסה לא זמינה כאן. אפשר לשמור את המפה כקובץ ולהדפיס ממנו') }
+  }
+  return (
+    <>
+      <Sheet open={open} onClose={() => setTool(null)} label="מפת המקרר להדפסה" wide>
+        <div className="p-5 sm:p-7">
+          <h2 className="font-display text-3xl">מפת המקרר</h2>
+          <p className="mt-1 pe-12 text-sm text-mist">דף אחד עם כל מדף ומה עומד בו. להדביק על המקרר, או לשמור.</p>
+          <div className="mt-4"><MapSheetBody /></div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" onClick={print} className="min-h-12 flex-1 rounded-full bg-gold px-5 text-sm font-medium text-obsidian">הדפסה או PDF</button>
+            <button type="button" onClick={file} className="min-h-12 flex-1 rounded-full border border-white/15 px-5 text-sm hover:border-gold/60">שמירה או שיתוף כקובץ</button>
+          </div>
+        </div>
+      </Sheet>
+      {/* what the printer gets: only the map */}
+      {open && createPortal(<div id="print-root"><MapSheetBody paper /></div>, document.body)}
+    </>
+  )
+}
+
+/* ───────────────────────── a vertical tasting ───────────────────────── */
+
+export interface Vertical { key: string; name: string; winery: string; items: { fridge: Fridge; b: Bottle; w: Wine }[] }
+/** Wines with more than one vintage in the cellar (all fridges). */
+export function useVerticals(): Vertical[] {
+  const { s, wine } = useCellar()
+  return useMemo(() => {
+    const by = new Map<string, Vertical>()
+    for (const fridge of s.fridges) for (const b of fridge.bottles) {
+      const w = wine(b.wineId); if (!w) continue
+      const k = norm(w.name) + '|' + norm(w.winery)
+      const g = by.get(k) ?? { key: k, name: w.name, winery: w.winery, items: [] }
+      g.items.push({ fridge, b, w }); by.set(k, g)
+    }
+    return [...by.values()].filter(g => new Set(g.items.map(x => x.w.vintage)).size > 1)
+  }, [s.fridges, wine])
+}
+
+/** The panel: which wines could be tasted side by side, one vintage against another. */
+export function VerticalPanel() {
+  const v = useVerticals()
+  const { setTool, setVertical } = useUi()
+  if (!v.length) return null
+  return (
+    <div id="vertical" className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-6">
+      <div className="mb-1 flex items-baseline justify-between gap-3"><h2 className="font-display text-2xl">טעימה אנכית</h2><span className="num text-sm text-mist">{v.length}</span></div>
+      <p className="mb-3 text-sm text-mist">יש לך כמה בצירים של אותו יין. פותחים אותם באותו ערב, ומגלים מה השנים עשו לו.</p>
+      <ul className="grid gap-1.5">
+        {v.map(g => {
+          const years = [...new Set(g.items.map(x => x.w.vintage))].sort()
+          return (
+            <li key={g.key}>
+              <button type="button" onClick={() => { setVertical(g.key); setTool('vertical') }} className="flex w-full items-center gap-3 rounded-2xl border border-white/[0.07] p-2 text-start hover:border-gold/40">
+                <span className="flex shrink-0 -space-x-3 rtl:space-x-reverse">{years.slice(0, 3).map(y => <BottleImage key={y} wine={g.items.find(x => x.w.vintage === y)!.w} className="h-12 w-auto" />)}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate">{g.name}</span><span className="num block text-xs text-mist">{years.join(' · ')}</span></span>
+                <span className="shrink-0 text-sm text-gold-2">ערב אנכי ←</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+/** The evening itself: the vintages youngest first, rate each, and see which one won. */
+export function VerticalSheet() {
+  const v = useVerticals()
+  const { s, dispatch } = useCellar()
+  const { tool, setTool, vertical, setRating, rating } = useUi()
+  const back = useRef(false)
+  // after rating a vintage, back to the evening
+  useEffect(() => { if (!rating && back.current) { back.current = false; setTimeout(() => setTool('vertical'), 350) } }, [rating, setTool])
+  // the evening keeps its wine even when the bottles it opened are gone from the fridge
+  const [g, setG] = useState<Vertical | null>(null)
+  useEffect(() => {
+    if (tool !== 'vertical') return
+    const now = v.find(x => x.key === vertical)
+    if (now && (g?.key !== now.key || now.items.length >= g.items.length)) setG(now)
+  }, [tool, vertical]) // eslint-disable-line react-hooks/exhaustive-deps
+  const today = localDay()
+  const ids = new Set(g?.items.map(x => x.w.id) ?? [])
+  const tasted = s.journal.filter(t => t.date === today && ids.has(t.wineId))
+  const live = new Set(s.fridges.flatMap(f => f.bottles.map(b => b.uid)))
+  // one row per vintage: a bottle of it still in a fridge, if any
+  const years = g ? [...new Set(g.items.map(x => x.w.vintage))].sort((a, b) => a - b).map(y => {
+    const of = g.items.filter(x => x.w.vintage === y)
+    const fr = s.fridges.find(f => f.bottles.some(b => of.some(x => x.b.uid === b.uid)))
+    const b = fr?.bottles.find(b => of.some(x => x.b.uid === b.uid))
+    return { w: of[0].w, fridge: fr ?? of[0].fridge, b: b ?? of[0].b, left: of.filter(x => live.has(x.b.uid)).length }
+  }) : []
+  const scores = tasted.map(t => ({ t, y: g?.items.find(x => x.w.id === t.wineId)?.w.vintage }))
+  const ranked = [...scores].sort((a, b) => b.t.score - a.t.score)
+  // a tie has no winner
+  const tie = ranked.length > 1 && ranked[0].t.score === ranked[1].t.score
+  const best = ranked.length > 1 && !tie ? ranked[0] : null
+  const rate = (x: { fridge: Fridge; b: Bottle }) => {
+    back.current = true
+    setTool(null)
+    if (x.fridge.id !== s.active) dispatch({ t: 'fridge-switch', id: x.fridge.id })
+    setTimeout(() => setRating(x.b.uid), 400)
+  }
+  return (
+    <Sheet open={tool === 'vertical' && !!g} onClose={() => setTool(null)} label="טעימה אנכית" wide>
+      {g && <div className="p-5 sm:p-7">
+        <h2 className="font-display text-3xl">ערב אנכי</h2>
+        <p className="mt-1 pe-12 text-sm text-mist">{g.name} · {g.winery}. פותחים מהצעיר לוותיק, כוס קטנה מכל בציר, ומדרגים כל אחד בנפרד. בסוף רואים מי ניצח.</p>
+        <ol className="mt-5 grid gap-2">
+          {[...years].reverse().map(x => {
+            const sc = scores.find(y => y.y === x.w.vintage)
+            const n = x.left
+            return (
+              <li key={x.w.vintage} className={`flex items-center gap-3 rounded-2xl border p-2 ${best && sc && best.t.id === sc.t.id ? 'border-gold/60 bg-gold/[0.06]' : 'border-white/10'}`}>
+                <BottleImage wine={x.w} className="h-14 w-auto shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="num block font-display text-2xl leading-tight">{x.w.vintage}</span>
+                  <span className="block truncate text-xs text-mist">{STATUS[status(x.w)].label} · {s.fridges.length > 1 ? x.fridge.name + ' · ' : ''}{!n ? 'נפתח' : x.b.slot ? `מדף ${x.b.slot.shelf + 1}` : 'במגש'}{n > 1 ? ` · ${n} בקבוקים` : ''}</span>
+                </span>
+                {sc ? <span className="num shrink-0 font-display text-3xl text-gold-2">{sc.t.score}{best && best.t.id === sc.t.id ? <span className="ms-1 text-base">· המנצח</span> : null}</span>
+                  : !n ? <span className="shrink-0 text-sm text-mist">—</span> : <button type="button" onClick={() => rate(x)} className="min-h-11 shrink-0 rounded-full border border-gold/50 px-4 text-sm text-gold-2 hover:bg-gold/10">פתחנו · דירוג</button>}
+              </li>
+            )
+          })}
+        </ol>
+        {tie && <p className="mt-4 rounded-2xl border border-white/15 p-3 text-sm">תיקו: <span className="num">{ranked.filter(x => x.t.score === ranked[0].t.score).map(x => x.y).join(' ו־')}</span> קיבלו <span className="num">{ranked[0].t.score}</span>. הציונים נשמרו ביומן הטעימות.</p>}
+        {best && <p className="mt-4 rounded-2xl border border-gold/30 p-3 text-sm">הבציר של <span className="num">{best.y}</span> ניצח הערב, עם <span className="num">{best.t.score}</span>. הציונים נשמרו ביומן הטעימות.</p>}
+      </div>}
+    </Sheet>
   )
 }

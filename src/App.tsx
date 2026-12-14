@@ -1,4 +1,4 @@
-import { animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
+import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useCellar } from './lib/store'
 import { UiProvider, useUi } from './lib/ui'
@@ -13,8 +13,9 @@ import { HeroStage } from './components/HeroStage'
 import { JoinInvite } from './components/ShareFridge'
 import { ActivityPanel, AlertPill, ShoppingPanel } from './components/Shopping'
 import { DecantTimers } from './components/Decant'
-import { FindBottle, GiftFinder, InventoryCount } from './components/Tools'
+import { ArrangeSheet, FindBottle, GiftFinder, InventoryCount, PrintMap, VerticalPanel, VerticalSheet } from './components/Tools'
 import { ago } from './components/Shopping'
+import { localDay } from './lib/shop'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
@@ -189,8 +190,8 @@ function Panel({ title, children, aside, delay = 0 }: { title: string; children:
  */
 function CellarSection() {
   const compact = useMedia('(max-width: 1023px)')
-  const { s, temps } = useCellar()
-  const { shelf, setShelf, setSettings, setTool } = useUi()
+  const { s, temps, wine } = useCellar()
+  const { shelf, setShelf, setSettings, setTool, ripe, setRipe } = useUi()
   const model = s.model
   const occ = useMemo(() => occupancy(s.bottles), [s.bottles])
   const filled = (i: number) => Array.from({ length: model.shelves[i].slots }, (_, j) => occ.get(`${i}:${j}`)).filter(Boolean).length
@@ -209,6 +210,8 @@ function CellarSection() {
   useEffect(() => { setShelf(null) }, [s.active, model.id, setShelf])
   // a shelf asked for from outside ("where is the bottle?"): the door opens first
   useEffect(() => { if (shelf !== null) setOpen(true) }, [shelf])
+  // the colours read best with the door open
+  useEffect(() => { if (ripe) setOpen(true) }, [ripe])
 
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
@@ -239,6 +242,18 @@ function CellarSection() {
       <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
     </button>
   )
+  const Ripe = (
+    <button type="button" aria-pressed={ripe} onClick={() => setRipe(!ripe)} aria-label="מוכן לשתייה: צביעת הבקבוקים לפי חלון השתייה" title="מוכן לשתייה"
+      className={`flex ${compact ? 'h-11 w-11' : 'h-9 w-9'} shrink-0 items-center justify-center rounded-full border transition ${ripe ? 'border-gold bg-gold/15 text-gold-2' : 'border-white/15 text-alabaster/85 hover:border-gold/60 hover:text-gold-2'}`}>
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M7 3h10l-1 7a4 4 0 0 1-8 0L7 3zM12 14v6M8 21h8" /><path d="M7.6 7h8.8" /></svg>
+    </button>
+  )
+  // what the colours mean, while they are on
+  const counts = useMemo(() => {
+    const c: Record<Status, number> = { peak: 0, soon: 0, past: 0, young: 0 }
+    for (const b of s.bottles) { const w = wine(b.wineId); if (w && b.slot) c[status(w)]++ }
+    return c
+  }, [s.bottles, wine])
   const ShelfButtons = (
     <div className={compact ? 'scrollbar-none flex gap-1.5 overflow-x-auto pe-6 [mask-image:linear-gradient(to_left,#000_calc(100%-28px),transparent)]' : 'grid grid-cols-2 gap-1.5'} role="group" aria-label="מדפים">
       {model.shelves.map((sh, i) => {
@@ -269,6 +284,16 @@ function CellarSection() {
           <motion.button type="button" onClick={() => setOpen(true)} style={{ opacity: hint }} className={`absolute inset-x-0 bottom-3 mx-auto w-max rounded-full border border-gold/40 bg-obsidian/70 px-4 py-2 text-sm text-gold-2 backdrop-blur ${open ? 'pointer-events-none' : ''}`}>
             <motion.span animate={{ opacity: [0.6, 1, 0.6] }} transition={{ repeat: Infinity, duration: 2 }}>לחצו על הדלת כדי לפתוח</motion.span>
           </motion.button>
+          <AnimatePresence>
+            {ripe && (
+              <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="note" aria-label="מקרא הצבעים"
+                className="absolute inset-x-0 top-2 z-40 mx-auto flex w-max max-w-[96%] flex-wrap justify-center gap-x-3 gap-y-1 rounded-2xl border border-white/10 bg-obsidian/80 px-3 py-1.5 text-xs backdrop-blur">
+                {(['peak', 'soon', 'past', 'young'] as Status[]).filter(k => counts[k]).map(k => (
+                  <span key={k} className="flex items-center gap-1.5 whitespace-nowrap"><span className="h-2 w-2 rounded-full" style={{ background: STATUS[k].color }} />{STATUS[k].label} <span className="num text-mist">{counts[k]}</span></span>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
           {box.w > 0 && <ShelfDrawer model={model} shelf={pulled} area={box} rectOf={rectOf} onClose={() => setShelf(null)} onNav={setShelf} />}
         </div>
 
@@ -279,6 +304,7 @@ function CellarSection() {
             <div className="flex items-center gap-2">
               <button type="button" onClick={open ? closeDoor : () => setOpen(true)} className="min-h-11 shrink-0 rounded-full bg-gold px-4 text-sm font-medium text-obsidian">{open ? 'סגירת הדלת' : 'פתיחת הדלת'}</button>
               {Find}
+              {Ripe}
               <div className="min-w-0 flex-1">{ShelfButtons}</div>
             </div>
           </div>
@@ -291,7 +317,7 @@ function CellarSection() {
                 <div className="truncate font-display text-2xl leading-tight" dir="ltr">{model.model}</div>
                 <div className="num mt-1 flex flex-wrap gap-x-3 text-sm">{model.zones.map((z, i) => <span key={i} style={{ color: tempColor(temps[i] ?? z.temp) }}>{z.name} {temps[i] ?? z.temp}°</span>)}</div>
               </div>
-              <div className="flex shrink-0 gap-1.5">{Find}<button type="button" onClick={() => setSettings(true)} className="min-h-9 shrink-0 rounded-full border border-white/10 px-3 text-sm hover:border-gold/50">הגדרות</button></div>
+              <div className="flex shrink-0 gap-1.5">{Find}{Ripe}<button type="button" onClick={() => setSettings(true)} className="min-h-9 shrink-0 rounded-full border border-white/10 px-3 text-sm hover:border-gold/50">הגדרות</button></div>
             </div>
             <button type="button" onClick={open ? closeDoor : () => setOpen(true)} className="min-h-11 rounded-full bg-gold text-sm font-medium text-obsidian transition hover:bg-gold-2">{open ? 'סגירת הדלת' : 'פתיחת הדלת'}</button>
             <div className="scrollbar-none -mx-1 max-h-[38svh] overflow-y-auto px-1">{ShelfButtons}</div>
@@ -329,7 +355,7 @@ function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
 
 function CellarDetails() {
   const { s, wine } = useCellar()
-  const { select, openScanner, setTool } = useUi()
+  const { select, openScanner, setTool, ripe, setRipe } = useUi()
   const model = s.model
   const counted = s.seen?.['count:' + s.active]
   const wines = s.bottles.map(b => ({ b, w: wine(b.wineId)! })).filter(x => x.w)
@@ -342,11 +368,30 @@ function CellarDetails() {
   const alerts = [...wines.filter(({ w }) => ['soon', 'past'].includes(status(w))), ...wines.filter(({ w }) => w.peakFrom === YEAR && status(w) === 'peak')]
   const seenAlert = new Set<string>()
   const waiting = wines.filter(({ b }) => !b.slot)
+  // bottles with a day set to open them: from a week ago to two months ahead
+  const today = new Date(localDay() + 'T12:00').getTime()
+  const dated = wines.filter(({ b }) => b.on).map(x => ({ ...x, d: Math.round((new Date(x.b.on + 'T12:00').getTime() - today) / 864e5) }))
+    .filter(x => x.d >= -7 && x.d <= 60).sort((a, b) => a.d - b.d)
+  const inDays = (d: number) => (d === 0 ? 'היום' : d === 1 ? 'מחר' : d === -1 ? 'אתמול' : d < 0 ? `לפני ${-d} ימים` : d === 2 ? 'בעוד יומיים' : `בעוד ${d} ימים`)
 
   return (
     <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 md:grid-cols-2">
       <div id="notes" className="grid scroll-mt-24 content-start gap-5">
-      <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length} בקבוקים</span>}>
+      <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length + dated.length} בקבוקים</span>}>
+        {dated.length > 0 && (
+          <ul className="mb-3 grid gap-1 border-b border-white/[0.07] pb-3" aria-label="תאריכים שסימנת">
+            {dated.map(({ b, w, d }) => (
+              <li key={b.uid}>
+                <button type="button" onClick={() => select(b.uid)} className={`flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-white/[0.04] ${d === 0 ? 'bg-gold/[0.07] ring-1 ring-gold/40' : ''}`}>
+                  <BottleImage wine={w} className="h-14 w-auto shrink-0" />
+                  <span className="min-w-0 flex-1"><span className="flex min-w-0 gap-1.5"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></span>
+                    <span className="block truncate text-xs text-mist">{b.note || 'תאריך שסימנת לפתיחה'}</span></span>
+                  <span className={`num shrink-0 text-xs ${d <= 0 ? 'text-gold-2' : 'text-alabaster/80'}`}>{inDays(d)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {alerts.length ? (
           <ul className="grid gap-1">
             {alerts.filter(({ w }) => !seenAlert.has(w.id) && seenAlert.add(w.id)).map(({ b, w }, i) => {
@@ -363,7 +408,7 @@ function CellarDetails() {
               )
             })}
           </ul>
-        ) : <p className="text-mist">אין בקבוקים שעומדים לצאת מחלון השתייה.</p>}
+        ) : !dated.length && <p className="text-mist">אין בקבוקים שעומדים לצאת מחלון השתייה.</p>}
       </Panel>
       <ActivityPanel />
       </div>
@@ -409,10 +454,13 @@ function CellarDetails() {
                 for (let i = 0; i < model.shelves.length; i++) for (let j = 0; j < model.shelves[i].slots; j++) if (!occ.has(`${i}:${j}`)) { openScanner({ shelf: i, idx: j }, 'manual'); return }
                 openScanner(null, 'manual')
               }],
-              ['ספירת מלאי', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2', () => setTool('count')],
               ['איפה הבקבוק?', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5', () => setTool('find')],
+              ['ספירת מלאי', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2', () => setTool('count')],
+              ['סדר לי', 'M4 7h10M4 12h7M4 17h4M17 4v16M14 17l3 3 3-3', () => setTool('arrange')],
+              [ripe ? 'מוכן לשתייה ✓' : 'מוכן לשתייה', 'M7 3h10l-1 7a4 4 0 0 1-8 0L7 3zM12 14v6M8 21h8', () => { setRipe(!ripe); if (!ripe) document.getElementById('cellar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }],
+              ['מפה להדפסה', 'M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z', () => setTool('print')],
             ] as [string, string, () => void][]).map(([l, d, f]) => (
-              <button key={l} type="button" onClick={f} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.02] px-1 text-[13px] transition hover:border-gold/50 hover:text-gold-2">
+              <button key={l} type="button" onClick={f} aria-pressed={l.startsWith('מוכן') ? ripe : undefined} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.02] px-1 text-[13px] transition hover:border-gold/50 hover:text-gold-2">
                 <svg viewBox="0 0 24 24" className="h-5 w-5 text-gold-2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
                 {l}
               </button>
@@ -420,6 +468,7 @@ function CellarDetails() {
           </div>}
           {wines.length > 0 && <p className="mt-3 text-xs text-mist">{counted ? `נספר לאחרונה ${ago(counted)}` : 'עוד לא נעשתה ספירת מלאי במקרר הזה'}</p>}
         </Panel>
+        <VerticalPanel />
         <ShoppingPanel />
       </div>
     </section>
@@ -525,7 +574,7 @@ function Cellar() {
         <JoinInvite />
         {s.fridges.length > 0 && <AlertPill />}
         <DecantTimers />
-        {s.fridges.length > 0 && <><FindBottle /><InventoryCount /></>}
+        {s.fridges.length > 0 && <><FindBottle /><InventoryCount /><ArrangeSheet /><PrintMap /><VerticalSheet /></>}
         <Suspense fallback={null}><TasteQuiz /></Suspense>
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />

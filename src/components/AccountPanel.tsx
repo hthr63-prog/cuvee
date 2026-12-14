@@ -1,3 +1,4 @@
+import { setTextSize, textSize } from '../lib/textsize'
 import { useEffect, useState } from 'react'
 import { useCellar } from '../lib/store'
 import { LANGS, machineTranslated, onI18n } from '../lib/i18n'
@@ -91,10 +92,24 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
           <h3 className="mt-6 mb-2 text-lg font-medium">שפה</h3>
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" data-no-tr><LangGrid /></div>
           {machineTranslated() && <p className="mt-2 text-xs text-mist">התרגום לשפה זו נעשה בעזרת Claude ונשמר במכשיר.</p>}
+          <h3 className="mt-6 mb-2 text-lg font-medium">גודל טקסט</h3>
+          <TextSize />
           <DeleteMe me={me} onGone={() => { setOpen(false); logout() }} />
           <LegalLinks className="mt-6 border-t border-white/10 pt-4" />
           <VersionLine />
         </div>
+  )
+}
+
+function TextSize() {
+  const [v, setV] = useState(textSize())
+  return (
+    <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="גודל טקסט">
+      {([[0, 'רגיל', 'text-sm'], [1, 'גדול', 'text-base'], [2, 'גדול מאוד', 'text-lg']] as const).map(([k, l, c]) => (
+        <button key={k} type="button" role="radio" aria-checked={v === k} onClick={() => { setTextSize(k); setV(k) }}
+          className={`min-h-12 rounded-2xl border px-2 transition ${c} ${v === k ? 'border-gold/70 bg-gold/10' : 'border-white/10 hover:border-white/25'}`}>{l}</button>
+      ))}
+    </div>
   )
 }
 

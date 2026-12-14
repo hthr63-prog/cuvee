@@ -6,6 +6,7 @@ import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
 import { useCellar } from '../lib/store'
 import { ALCOHOL_WARNING } from './Legal'
 import { useUi } from '../lib/ui'
+import { useTakeOut } from '../lib/takeout'
 import { WishButton } from './Shopping'
 import { DecantButton } from './Decant'
 import { BottleImage } from './BottleImage'
@@ -58,9 +59,52 @@ function Scale({ label, value, color }: { label: string; value: number; color: s
   )
 }
 
+/** The owner's own note on a bottle, and a day to open it on. */
+function BottleNote({ b, accent }: { b: Bottle; accent: string }) {
+  const { dispatch } = useCellar()
+  const { say } = useUi()
+  const [note, setNote] = useState(b.note ?? '')
+  const [on, setOn] = useState(b.on ?? '')
+  const [edit, setEdit] = useState(false)
+  const line = { borderColor: 'rgb(36 23 19 / .25)' }
+  const save = () => { dispatch({ t: 'bottle-note', uid: b.uid, note, on }); setEdit(false); say(note.trim() || on ? 'ההערה נשמרה' : 'ההערה נמחקה') }
+  const when = b.on ? new Date(b.on + 'T12:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  if (!edit) return (
+    <div className="mt-8" data-note>
+      <div className="mb-2 text-sm font-semibold" style={{ color: accent }}>הערה אישית</div>
+      {b.note || b.on ? (
+        <button type="button" onClick={() => setEdit(true)} className="w-full rounded-2xl border px-4 py-3 text-start text-[15px]" style={line}>
+          {b.note && <span className="block">{b.note}</span>}
+          {b.on && <span className="mt-1 block text-sm opacity-75">לפתוח ב־{when}</span>}
+          <span className="mt-1 block text-xs opacity-60">לחיצה לעריכה</span>
+        </button>
+      ) : (
+        <button type="button" onClick={() => setEdit(true)} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}>+ הערה או תאריך לפתיחה</button>
+      )}
+    </div>
+  )
+  return (
+    <div className="mt-8 rounded-2xl border p-4" style={line} data-note>
+      <div className="mb-2 text-sm font-semibold" style={{ color: accent }}>הערה אישית</div>
+      <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={200} placeholder="למשל: מתנה מאבא, לפתוח כשהבת מסיימת צבא" aria-label="הערה לבקבוק"
+        className="w-full resize-none rounded-xl border bg-white/50 px-3 py-2 text-base outline-none" style={line} />
+      <label className="mt-3 flex flex-wrap items-center gap-2 text-[15px]">
+        <span>תאריך לפתיחה (לא חובה)</span>
+        <input type="date" value={on} onChange={e => setOn(e.target.value)} aria-label="תאריך לפתיחה" className="min-h-11 rounded-xl border bg-white/50 px-3 text-base" style={line} />
+        {on && <button type="button" onClick={() => setOn('')} className="min-h-11 px-2 text-sm underline opacity-70">בלי תאריך</button>}
+      </label>
+      <div className="mt-3 flex gap-2">
+        <button type="button" onClick={save} className="min-h-11 rounded-full px-5 text-[15px] font-semibold text-white" style={{ background: accent }}>שמירה</button>
+        <button type="button" onClick={() => { setNote(b.note ?? ''); setOn(b.on ?? ''); setEdit(false) }} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}>ביטול</button>
+      </div>
+    </div>
+  )
+}
+
 /** A bottle of the cellar (b), or any wine to read about before buying (no b). */
 function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) {
   const { select, setRating, say, flash, burstAtBottle } = useUi()
+  const takeOut = useTakeOut()
   const { s, dispatch, temps } = useCellar()
   const model = s.model
   const scroller = useRef<HTMLDivElement>(null)
@@ -297,6 +341,8 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   </p>
                 )}
 
+                <BottleNote key={b.uid} b={b} accent={accent} />
+
                 {mine.length > 0 && (
                   <div className="mt-8">
                     <div className="mb-2 text-sm font-semibold" style={{ color: accent }}>הטעימות שלך מהיין הזה</div>
@@ -314,7 +360,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                 <div className="mt-9 flex flex-wrap gap-2">
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => setRating(b.uid)} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>פתחנו את הבקבוק · דירוג</motion.button>
                   {here !== zi && <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={relocate} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>להעביר לאזור המומלץ</motion.button>}
-                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (!sure) { setSure(true); return } dispatch({ t: 'remove', uid: b.uid }); select(null); say(`${w.name} הוסר מהמקרר`) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
+                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (!sure) { setSure(true); return } takeOut([b.uid], `${w.name} הוסר מהמקרר`); select(null) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
                   <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
                   {w.decant > 0 && <DecantButton wine={w} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }} />}
                 </div>

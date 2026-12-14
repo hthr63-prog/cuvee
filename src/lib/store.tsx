@@ -23,6 +23,9 @@ type Action =
   | { t: 'wish-add'; wish: Wish }
   | { t: 'wish-remove'; id: string }
   | { t: 'seen'; keys: string[] }
+  | { t: 'bottle-note'; uid: string; note: string; on: string }
+  | { t: 'arrange'; slots: Record<string, Slot | null> }
+  | { t: 'restore'; fridgeId: string; bottles: Bottle[]; since: number }
   | { t: 'prefs'; prefs: Prefs }
   | { t: 'fridge-add'; modelId: string; name: string }
   | { t: 'fridge-switch'; id: string }
@@ -163,6 +166,26 @@ function reduce(s: Saved, a: Action): Saved {
         const b = f.bottles.find(x => x.uid === a.uid)
         return logged({ ...f, bottles: f.bottles.filter(x => x.uid !== a.uid) }, a.by, 'out', b && findWine(s)(b.wineId))
       })
+    case 'bottle-note':
+      return { ...s, fridges: s.fridges.map(f => (f.bottles.some(b => b.uid === a.uid)
+        ? { ...f, bottles: f.bottles.map(b => {
+          if (b.uid !== a.uid) return b
+          const { note: _n, on: _o, ...rest } = b
+          return { ...rest, ...(a.note.trim() ? { note: a.note.trim() } : {}), ...(a.on ? { on: a.on } : {}) }
+        }) } : f)) }
+    case 'arrange':
+      // "sort my fridge": every bottle to its new place at once (and back, to undo)
+      return onActive(s, f => fit({ ...f, bottles: f.bottles.map(b => (b.uid in a.slots ? { ...b, slot: a.slots[b.uid] } : b)) }, s))
+    case 'restore': {
+      // undo taking bottles out: back to their places if still free, and out of the activity
+      const ids = new Set(a.bottles.map(b => b.wineId))
+      return { ...s, fridges: s.fridges.map(f => {
+        if (f.id !== a.fridgeId) return f
+        const taken = new Set(f.bottles.filter(b => b.slot).map(b => key(b.slot!)))
+        const back = a.bottles.filter(b => !f.bottles.some(x => x.uid === b.uid)).map(b => (b.slot && taken.has(key(b.slot)) ? { ...b, slot: null } : b))
+        return fit({ ...f, bottles: [...f.bottles, ...back], ...(f.log ? { log: f.log.filter(e => !(e.at >= a.since && e.what === 'out' && ids.has(e.wineId))) } : {}) }, s)
+      }) }
+    }
     case 'wish-add':
       return { ...s, wish: [...(s.wish ?? []).filter(x => x.id !== a.wish.id), a.wish] }
     case 'wish-remove':

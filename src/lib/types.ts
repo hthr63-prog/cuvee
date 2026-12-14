@@ -63,6 +63,9 @@ export interface Bottle {
   wineId: string
   slot: Slot | null
   addedAt: number
+  /** the owner's own note on this bottle ("a present from dad"), and a day to open it on */
+  note?: string
+  on?: string
 }
 
 export interface Shelf {

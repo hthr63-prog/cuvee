@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Slot, Wine } from './types'
 
+export type Tool = 'count' | 'find' | 'arrange' | 'print' | 'vertical'
 export interface Burst { id: number; x: number; y: number }
 
 interface Ui {
@@ -17,7 +18,12 @@ interface Ui {
   burst: (x: number, y: number) => void
   burstAtBottle: (uid: string) => void
   toast: string | null
-  say: (t: string) => void
+  /** a short message; with undo, it stays a little longer and carries a "ביטול" button */
+  say: (t: string, undo?: () => void) => void
+  undo: (() => void) | null
+  /** colour the bottles by their drinking window */
+  ripe: boolean
+  setRipe: (b: boolean) => void
   shelf: number | null
   setShelf: (n: number | null) => void
   /** settings sheet: open, or open on "add a fridge" */
@@ -32,8 +38,11 @@ interface Ui {
   quiz: boolean
   setQuiz: (b: boolean) => void
   /** the inventory count, or "where is the bottle?" */
-  tool: 'count' | 'find' | null
-  setTool: (t: 'count' | 'find' | null) => void
+  tool: Tool | null
+  setTool: (t: Tool | null) => void
+  /** which wine the vertical tasting is of */
+  vertical: string | null
+  setVertical: (k: string | null) => void
 }
 
 const C = createContext<Ui | null>(null)
@@ -51,6 +60,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [peek, setPeek] = useState<Wine | null>(null)
   const [quiz, setQuiz] = useState(false)
   const [tool, setTool] = useState<Ui['tool']>(null)
+  const [vertical, setVertical] = useState<string | null>(null)
 
   const burst = useCallback((x: number, y: number) => {
     const id = Date.now() + Math.random()
@@ -70,18 +80,21 @@ export function UiProvider({ children }: { children: ReactNode }) {
     setHighlight(uid)
     setTimeout(() => setHighlight(h => (h === uid ? null : h)), 2600)
   }, [])
-  const say = useCallback((t: string) => {
+  const [undo, setUndo] = useState<{ f: () => void } | null>(null)
+  const [ripe, setRipe] = useState(false)
+  const say = useCallback((t: string, u?: () => void) => {
     setToast(t)
-    setTimeout(() => setToast(x => (x === t ? null : x)), 2800)
+    setUndo(u ? { f: u } : null)
+    setTimeout(() => { setToast(x => (x === t ? null : x)); if (u) setUndo(x => (x?.f === u ? null : x)) }, u ? 6000 : 2800)
   }, [])
 
   const v = useMemo<Ui>(() => ({
     selected, select, scanner,
     openScanner: (slot = null, tab = 'scan') => setScanner({ open: true, slot, tab }),
     closeScanner: () => setScanner(s => ({ ...s, open: false })),
-    picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say,
-    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, tool, setTool,
-  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, tool])
+    picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say, undo: undo?.f ?? null, ripe, setRipe,
+    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, tool, setTool, vertical, setVertical,
+  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, tool, undo, ripe, vertical])
 
   // tests on the dev server open a bottle directly (left out of the real build)
   if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select, setTool: v.setTool, setShelf: v.setShelf }

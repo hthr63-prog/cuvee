@@ -15,7 +15,7 @@ function slotAt(x: number, y: number): HTMLElement | null {
 export function BottleNode({ bottle, wine, peekBelow }: { bottle: Bottle; wine: Wine; peekBelow?: boolean }) {
   const { dispatch } = useCellar()
   const fine = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
-  const { select, highlight, say, burstAtBottle } = useUi()
+  const { select, highlight, say, burstAtBottle, ripe } = useUi()
   const [hover, setHover] = useState(false)
   const [dragging, setDragging] = useState(false)
   const over = useRef<HTMLElement | null>(null)
@@ -74,6 +74,12 @@ export function BottleNode({ bottle, wine, peekBelow }: { bottle: Bottle; wine: 
         initial={false}
         animate={{ opacity: hover || lit ? 1 : 0, scaleX: hover ? 1 : 0.6 }}
       />
+      {/* "ready to drink" view: every bottle glows in its window's colour */}
+      {ripe && (
+        <motion.span aria-hidden data-ripe={status(wine)} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+          className="pointer-events-none absolute inset-x-[-45%] -bottom-[4%] top-[4%] rounded-full"
+          style={{ background: `radial-gradient(50% 50% at 50% 58%, ${st.color}${status(wine) === 'young' ? '66' : 'dd'}, transparent 74%)` }} />
+      )}
       {lit && (
         <motion.span
           aria-hidden
@@ -90,7 +96,7 @@ export function BottleNode({ bottle, wine, peekBelow }: { bottle: Bottle; wine: 
         onFocus={() => setHover(true)} onBlur={() => setHover(false)}
       >
         <span aria-hidden className="pointer-events-none absolute -bottom-[2px] left-1/2 h-[5%] w-[34%] -translate-x-1/2 rounded-[50%] bg-black/80 blur-[2px]" />
-        <BottleImage wine={wine} className="pointer-events-none relative h-full" />
+        <BottleImage wine={wine} className={`pointer-events-none relative h-full transition-opacity ${ripe && status(wine) === 'young' ? 'opacity-45' : ''}`} />
       </button>
 
       <AnimatePresence>

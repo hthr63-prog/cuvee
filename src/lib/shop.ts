@@ -80,7 +80,7 @@ export function buyAgain(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen'>
 }
 
 /** The cellar's alerts: bottles to open, wines that got cheaper, loved wines that ran out. */
-export interface Alerts { peak: number; soon: number; past: number; drops: Drop[]; again: Again[] }
+export interface Alerts { peak: number; soon: number; past: number; drops: Drop[]; again: Again[]; today: Wine[] }
 export function alerts(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen'>, wine: (id: string) => Wine | undefined): Alerts {
   const all = s.fridges.flatMap(f => f.bottles.map(b => wine(b.wineId))).filter((w): w is Wine => !!w)
   return {
@@ -89,12 +89,18 @@ export function alerts(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen'>, 
     past: all.filter(w => status(w) === 'past').length,
     drops: drops(s.wish ?? []).filter(d => !s.seen?.[`drop:${d.item.id}:${d.now}`]),
     again: buyAgain(s, wine),
+    // bottles the owner set a day for, and the day is today
+    today: s.fridges.flatMap(f => f.bottles.filter(b => b.on === localDay()).map(b => wine(b.wineId))).filter((w): w is Wine => !!w),
   }
 }
+
+/** Today, as the owner's calendar has it (YYYY-MM-DD, local time). */
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** One line for the alert that greets the owner. */
 export function alertLine(a: Alerts): string | null {
   const parts: string[] = []
+  if (a.today?.length) parts.push(a.today.length === 1 ? `היום סימנת לפתוח את ${a.today[0].name}` : `היום סימנת לפתוח ${a.today.length} בקבוקים`)
   const n = (k: number, one: string, many: string) => (k === 1 ? one : `${k} ${many}`)
   if (a.peak) parts.push(`${n(a.peak, 'בקבוק אחד', 'בקבוקים')} ${a.peak === 1 ? 'מגיע' : 'מגיעים'} לשיא השנה`)
   if (a.soon + a.past) parts.push(`${n(a.soon + a.past, 'בקבוק אחד', 'בקבוקים')} כדאי לפתוח בקרוב`)

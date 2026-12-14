@@ -5,6 +5,9 @@ import './index.css'
 import App from './App.tsx'
 import { UpdateNote } from './components/UpdateNote'
 import { startUpdates } from './lib/update'
+import { applyTextSize } from './lib/textsize'
+
+applyTextSize()
 
 startUpdates()
 
