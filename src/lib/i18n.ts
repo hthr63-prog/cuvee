@@ -63,7 +63,7 @@ function lookup(s: string): string | undefined {
   const v = dict[s]
   if (v !== undefined) return v
   // trailing punctuation the dictionary doesn't carry
-  const m = /^(.*?)([.:!?…]+)$/.exec(s)
+  const m = /^(.*?)([.:!?…)]+)$/.exec(s)
   if (m && dict[m[1]] !== undefined) return dict[m[1]] + m[2]
   return undefined
 }
@@ -79,7 +79,7 @@ export function tr(text: string): string {
     const v = lookup(r)
     if (v !== undefined) return run.replace(r, v)
     // a list ("קברנה, מרלו") or a phrase joined with a middle dot
-    const parts = r.split(/(\s*[,·/]\s*)/)
+    const parts = r.split(/(\s*[,·/:]\s*)/)
     if (parts.length > 1 && parts.every((p, i) => i % 2 === 1 || lookup(p) !== undefined || !HEB.test(p))) {
       return run.replace(r, parts.map((p, i) => (i % 2 ? p : lookup(p) ?? p)).join(''))
     }

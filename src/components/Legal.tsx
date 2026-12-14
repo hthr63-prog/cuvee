@@ -38,7 +38,7 @@ function Terms() {
     <H>4. שתייה אחראית</H>
     <P><strong>{ALCOHOL_WARNING}.</strong> אין לנהוג אחרי שתיית אלכוהול. נשים בהיריון ומי שנוטל תרופות מתבקשים להתייעץ עם רופא.</P>
     <H>5. התוכן שלך</H>
-    <P>אתה אחראי לתוכן שאתה מכניס לאתר (תמונות, הערות, טעימות). אין להעלות תוכן פוגעני, לא חוקי, או תוכן של אחרים בלי רשות. המרתף שלך פרטי ואינו מוצג לאחרים.</P>
+    <P>האחריות לתוכן שמכניסים לאתר (תמונות, הערות, טעימות) היא שלך. אין להעלות תוכן פוגעני, לא חוקי, או תוכן של אחרים בלי רשות. המרתף שלך פרטי ואינו מוצג לאחרים.</P>
     <H>6. קניין רוחני</H>
     <P>שמות יינות, יקבים, חנויות ודגמי מקררים הם סימנים של בעליהם, ומוצגים רק כדי לזהות את המוצר. תמונות המרתף בכניסה מוצגות לפי רישיון CC BY 2.0, עם קרדיט לצלמים. תיאורי היינות נכתבו מחדש ואינם מועתקים מאתרי החנויות.</P>
     <H>7. הגבלת אחריות</H>
@@ -175,7 +175,7 @@ export function ConsentBanner() {
     <div role="alertdialog" aria-modal="true" aria-label="לבני 18 ומעלה" className="fixed inset-0 z-[95] flex items-center justify-center bg-obsidian/95 p-6 text-center backdrop-blur-xl">
       <div className="max-w-sm">
         <div className="font-display text-4xl text-gold-2">לבני 18 ומעלה</div>
-        <p className="mt-4 text-mist">האתר עוסק ביין ומיועד לבגירים בלבד. נשמח לראות אותך כאן כשתגיע/י לגיל 18.</p>
+        <p className="mt-4 text-mist">האתר עוסק ביין ומיועד לבגירים בלבד. נשמח לראות אותך כאן בגיל 18.</p>
         <button type="button" onClick={() => setMinor(false)} className="mt-6 min-h-11 rounded-full border border-white/15 px-5 text-sm hover:border-gold/60">טעיתי, מלאו לי 18</button>
       </div>
     </div>
@@ -189,11 +189,11 @@ export function ConsentBanner() {
           style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
           <p className="text-alabaster/90">
             האתר מיועד <strong>לבני 18 ומעלה</strong>. אין כאן עוגיות פרסום או מעקב: רק אחסון מקומי שנחוץ כדי לשמור את המרתף שלך.
-            בהמשך השימוש את/ה מאשר/ת שמלאו לך 18 ואת <Link to="terms">תנאי השימוש</Link> ו<Link to="privacy">מדיניות הפרטיות</Link>.
+            המשך השימוש הוא אישור שמלאו לך 18, ואישור של <Link to="terms">תנאי השימוש</Link> ו<Link to="privacy">מדיניות הפרטיות</Link>.
           </p>
           <p className="mt-2 text-xs text-mist">{ALCOHOL_WARNING}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={ok} className="min-h-11 flex-1 rounded-full bg-gold px-5 font-medium text-obsidian">מלאו לי 18, מאשר/ת</button>
+            <button type="button" onClick={ok} className="min-h-11 flex-1 rounded-full bg-gold px-5 font-medium text-obsidian">מלאו לי 18, ממשיכים</button>
             <button type="button" onClick={() => setMinor(true)} className="min-h-11 rounded-full border border-white/15 px-4 hover:border-gold/60">אני מתחת ל־18</button>
           </div>
         </motion.div>

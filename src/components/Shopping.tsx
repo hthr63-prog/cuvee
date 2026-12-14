@@ -4,7 +4,7 @@ import type { Activity, Wine } from '../lib/types'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ils } from '../lib/logic'
-import { alertLine, alerts, drops, offers, sameWine, wish } from '../lib/shop'
+import { alertLine, alerts, drops, offers, safeUrl, sameWine, wish } from '../lib/shop'
 import { BottleImage } from './BottleImage'
 
 /** Put a wine on the shopping list, or take it off. */
@@ -46,7 +46,7 @@ function Price({ w }: { w: Wine }) {
   const o = offers(w)
   if (!o.length) return w.price ? <span className="num shrink-0 px-2 text-sm text-mist">בערך {ils(w.price)}</span> : null
   return (
-    <a href={o[0].url} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5">
+    <a href={safeUrl(o[0].url)} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5">
       <span className="num block text-sm text-gold-2">{ils(o[0].price)}</span>
       <span className="block text-[11px] text-mist">{o[0].store} ↗</span>
     </a>
@@ -127,7 +127,7 @@ export function ShoppingPanel() {
                 </div>
                 {cmp === item.id && (
                   <ul className="grid gap-0.5 px-2 pb-1 pt-1 text-sm">
-                    {o.map(x => <li key={x.url}><a href={x.url} target="_blank" rel="noreferrer" className="flex min-h-9 items-center justify-between rounded-lg px-2 hover:bg-white/5"><span>{x.store} ↗</span><span className="num">{ils(x.price)}</span></a></li>)}
+                    {o.map(x => <li key={x.url}><a href={safeUrl(x.url)} target="_blank" rel="noreferrer" className="flex min-h-9 items-center justify-between rounded-lg px-2 hover:bg-white/5"><span>{x.store} ↗</span><span className="num">{ils(x.price)}</span></a></li>)}
                   </ul>
                 )}
               </li>

@@ -62,9 +62,9 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
             {me.mode === 'fire' ? (
               <p>המרתף שמור בענן ועובר איתך לכל מכשיר: פותחים את הקישור ונכנסים עם אותו שם משתמש וסיסמה. הוא פרטי: אף אחד אחר לא רואה אותו.</p>
             ) : me.mode === 'device' ? (
-              <p>המשתמש והמרתף שמורים בדפדפן הזה בלבד. כדי שהמרתף יעבור איתך בין מכשירים, בקש/י מהמנהל להזמין אותך לאפליקציה, ופתח/י משתמש כשאת/ה מחובר/ת ל־Claude.</p>
+              <p>המשתמש והמרתף שמורים בדפדפן הזה בלבד. כדי שהמרתף יעבור איתך בין מכשירים, אפשר לבקש מהמנהל הזמנה לאפליקציה, ולפתוח משתמש בזמן החיבור ל־Claude.</p>
             ) : (
-              <p>המרתף שמור בענן ועובר איתך לכל מכשיר שבו תפתח/י את הקישור כשאת/ה מחובר/ת ל־Claude. הוא פרטי: אף אחד אחר לא רואה אותו, גם לא המנהל.</p>
+              <p>המרתף שמור בענן ועובר איתך לכל מכשיר שבו פותחים את הקישור בזמן החיבור ל־Claude. הוא פרטי: אף אחד אחר לא רואה אותו, גם לא המנהל.</p>
             )}
           </div>
 
@@ -165,7 +165,7 @@ function TasteBox({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="mt-6 rounded-2xl border border-gold/25 bg-gold/[0.06] p-4">
       <h3 className="text-lg font-medium">הטעם שלי</h3>
-      <p className="mt-1 text-sm leading-relaxed text-alabaster/85">{line ? `אלכס יודע: ${line}.` : 'עוד לא סיפרת לאלכס מה את/ה אוהב/ת. שאלון של דקה, ואז כל המלצה תהיה בשבילך.'}</p>
+      <p className="mt-1 text-sm leading-relaxed text-alabaster/85">{line ? `אלכס יודע: ${line}.` : 'עוד לא סיפרת לאלכס מה טעים לך. שאלון של דקה, ואז כל המלצה תהיה בשבילך.'}</p>
       <button type="button" onClick={onOpen} className="mt-3 min-h-11 rounded-full border border-gold/50 px-5 text-sm text-gold-2 hover:bg-gold/10">{line ? 'עדכון שאלון הטעם' : 'לשאלון הטעם'}</button>
     </div>
   )

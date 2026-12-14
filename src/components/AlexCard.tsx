@@ -1,3 +1,4 @@
+import { safeUrl } from '../lib/shop'
 import { AnimatePresence, motion } from 'framer-motion'
 import { KASHRUT_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -184,7 +185,7 @@ export function AlexCard() {
                           <span className="min-w-0 flex-1"><span className="block truncate text-sm">{w.name}</span><span className="block truncate text-xs text-mist">{[w.winery, w.region, isKosher(w) ? KASHRUT_LABEL[kashrutOf(w)!] : '', SIZE_SHORT[sizeOf(w)]].filter(Boolean).join(' · ')}</span></span>
                         </button>
                         {w.market?.url ? (
-                          <a href={w.market.url} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5"><span className="num block text-sm text-gold-2">{ils(w.price)}</span><span className="block text-[11px] text-mist">{w.market.store} ↗</span></a>
+                          <a href={safeUrl(w.market.url)} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5"><span className="num block text-sm text-gold-2">{ils(w.price)}</span><span className="block text-[11px] text-mist">{w.market.store} ↗</span></a>
                         ) : <span className="num shrink-0 px-2 text-sm text-gold-2">{ils(w.price)}</span>}
                         <WishMini wine={w} />
                       </div>

@@ -64,7 +64,7 @@ export function AdminPanel({ db, self }: { db: Db; self?: string }) {
     <section className="mt-8">
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h3 className="text-lg font-medium">ניהול משתמשים</h3>
-        <span className="text-xs text-mist">רק את/ה רואה את זה</span>
+        <span className="text-xs text-mist">רק המנהל רואה את זה</span>
       </div>
       {err && <p role="alert" className="mb-2 text-sm text-[#f0a08a]">{err}</p>}
       {shown && <Temp {...shown} />}
@@ -77,7 +77,7 @@ export function AdminPanel({ db, self }: { db: Db; self?: string }) {
                 <span className="block truncate" data-no-tr>{r.name}</span>
                 <span className="num block text-xs text-mist">נפתח {when(r.createdAt)} · כניסה אחרונה {when(r.lastSeen)}{r.mustChange ? ' · ממתין לסיסמה חדשה' : ''}</span>
               </span>
-              {r.id === self ? <span className="shrink-0 text-xs text-mist">זה את/ה</span> : <button type="button" disabled={busy === r.id} onClick={() => void resetCloud(r)} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-xs hover:border-gold/60">
+              {r.id === self ? <span className="shrink-0 text-xs text-mist">החשבון שלך</span> : <button type="button" disabled={busy === r.id} onClick={() => void resetCloud(r)} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-xs hover:border-gold/60">
                 {busy === r.id ? '…' : 'איפוס סיסמה'}
               </button>}
             </li>
@@ -120,7 +120,7 @@ export function FireAdmin({ self }: { self: string }) {
     <section className="mt-8">
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h3 className="text-lg font-medium">ניהול משתמשים</h3>
-        <span className="text-xs text-mist">רק את/ה רואה את זה</span>
+        <span className="text-xs text-mist">רק המנהל רואה את זה</span>
       </div>
       {err && <p role="alert" className="mb-2 text-sm text-[#f0a08a]">{err}</p>}
       {shown && <Temp {...shown} />}
@@ -133,7 +133,7 @@ export function FireAdmin({ self }: { self: string }) {
                 <span className="block truncate" data-no-tr>{r.name}</span>
                 <span className="num block text-xs text-mist">נפתח {when(r.createdAt)} · כניסה אחרונה {when(r.lastSeen)}{r.mustChange ? ' · ממתין לסיסמה חדשה' : ''}</span>
               </span>
-              {r.key === self ? <span className="shrink-0 text-xs text-mist">זה את/ה</span> : (
+              {r.key === self ? <span className="shrink-0 text-xs text-mist">החשבון שלך</span> : (
                 <button type="button" disabled={busy === r.key} onClick={() => void reset(r)} className="min-h-9 shrink-0 rounded-full border border-white/15 px-3 text-xs hover:border-gold/60">
                   {busy === r.key ? '…' : 'איפוס סיסמה'}
                 </button>

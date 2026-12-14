@@ -47,7 +47,7 @@ export function ShareFridge({ fridge }: { fridge: Fridge }) {
   })
   const share = async () => {
     if (!code) return
-    const body = `בוא/י נחלוק את המקרר "${fridge.name}" במרתף. לחצו על הקישור והתחברו (או פתחו משתמש):`
+    const body = `בואו נחלוק את המקרר "${fridge.name}" במרתף. לחצו על הקישור והתחברו (או פתחו משתמש):`
     if (navigator.share) { try { await navigator.share({ title: 'המרתף', text: body, url: link(code) }); return } catch { /* cancelled: fall through */ } }
     window.open(`https://wa.me/?text=${encodeURIComponent(body + '\n' + link(code))}`, '_blank', 'noopener')
   }

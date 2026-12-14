@@ -130,7 +130,7 @@ export function TastingJournal() {
                     <ScoreRing score={t.score} />
                   </div>
                   <div className="mt-2 flex items-center gap-3">
-                    <div className="h-[74px] w-[74px] shrink-0"><Radar values={AXES.map(a => t[a.k])} size={74} compact /></div>
+                    <div className="h-[74px] w-[74px] shrink-0" aria-hidden="true"><Radar values={AXES.map(a => t[a.k])} size={74} compact /></div>
                     <dl className="grid flex-1 grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
                       {AXES.map(a => <div key={a.k} className="flex max-w-[10.5rem] items-baseline justify-between gap-3"><dt className="text-mist">{a.label}</dt><dd className="num w-4 text-center font-medium text-alabaster">{t[a.k]}</dd></div>)}
                     </dl>

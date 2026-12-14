@@ -1,3 +1,4 @@
+import { sane } from './sane'
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
 import type { Activity, Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine, Wish } from './types'
@@ -85,13 +86,13 @@ function migrate(raw: unknown): Saved | null {
   if (!o || typeof o !== 'object') return null
   if (o.v === 2 && Array.isArray(o.fridges)) {
     const x = o as unknown as Saved
-    return { ...x, customModels: x.customModels ?? [], customWines: x.customWines ?? [], journal: x.journal ?? [] }
+    return { ...x, customModels: x.customModels ?? [], customWines: (x.customWines ?? []).map(sane), journal: x.journal ?? [] }
   }
   if (Array.isArray(o.bottles) && typeof o.modelId === 'string') {
     const zt = (o.zoneTemps ?? {}) as Record<string, number[]>
     return {
       v: 2, active: 'f1', customModels: [], updatedAt: 0,
-      customWines: (o.customWines as Wine[]) ?? [], journal: (o.journal as Tasting[]) ?? [],
+      customWines: ((o.customWines as Wine[]) ?? []).map(sane), journal: (o.journal as Tasting[]) ?? [],
       fridges: [{ id: 'f1', name: 'המקרר שלי', modelId: o.modelId, temps: zt[o.modelId] ?? defaultTemps(o.modelId), bottles: o.bottles as Bottle[] }],
     }
   }
@@ -110,7 +111,7 @@ function initial(ls: string, adopt?: unknown): Saved {
 /** Wines and models a shared fridge brings with it become known here (photos I already have stay). */
 function withShared(s: Saved, p: Payload): Saved {
   const mine = new Map(s.customWines.map(w => [w.id, w]))
-  const add = p.wines.filter(w => !mine.has(w.id))
+  const add = (p.wines ?? []).map(sane).filter(w => w.id && !mine.has(w.id))
   const models = p.models.filter(m => !s.customModels.some(x => x.id === m.id))
   if (models.length) registerModels([...s.customModels, ...models])
   return add.length || models.length ? { ...s, customWines: [...s.customWines, ...add], customModels: [...s.customModels, ...models] } : s
@@ -148,7 +149,7 @@ function reduce(s: Saved, a: Action): Saved {
         return { ...f, bottles: f.bottles.map(b => (b.uid === a.uid ? { ...b, slot: a.to } : other && b.uid === other.uid ? { ...b, slot: from.slot } : b)) }
       })
     case 'add': {
-      const customWines = a.wine.custom && !s.customWines.some(w => w.id === a.wine.id) ? [...s.customWines, a.wine] : s.customWines
+      const customWines = a.wine.custom && !s.customWines.some(w => w.id === a.wine.id) ? [...s.customWines, sane(a.wine)] : s.customWines
       const add: Bottle[] = Array.from({ length: a.count ?? 1 }, (_, i) => ({ uid: i === 0 && a.uid ? a.uid : uid(), wineId: a.wine.id, slot: i === 0 ? a.slot : null, addedAt: Date.now() + i }))
       const n = { ...s, customWines }
       return onActive(n, f => logged(fit({ ...f, bottles: [...f.bottles, ...add] }, n), a.by, 'add', a.wine, add.length))

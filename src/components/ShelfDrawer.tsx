@@ -138,7 +138,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
                       {b && w ? (
                         <motion.button type="button" onClick={() => select(b.uid)} whileHover={{ y: -8 }} whileTap={{ scale: 0.97 }}
                           transition={{ type: 'spring', stiffness: 400, damping: 22 }}
-                          className="relative flex h-full w-full items-end justify-center" aria-label={`${w.name} ${w.vintage}`}>
+                          className="relative flex h-full w-full items-end justify-center" aria-label={`${w.name} ${w.vintage}, ${st!.label}`}>
                           <span aria-hidden className="absolute -bottom-[1%] left-1/2 h-[4%] w-[46%] -translate-x-1/2 rounded-[50%] bg-black/80 blur-[3px]" />
                           {ripe && st && <span aria-hidden className="pointer-events-none absolute inset-x-[4%] bottom-0 top-[8%] rounded-full" style={{ background: `radial-gradient(50% 50% at 50% 60%, ${st.color}99, transparent 72%)` }} />}
                           {/* "where is the bottle?": the one that was looked for glows */}

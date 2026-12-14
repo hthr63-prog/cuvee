@@ -18,7 +18,7 @@ export function LangMenu() {
   }, [open])
   return (
     <div ref={ref} className="relative" data-no-tr>
-      <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Language: ${cur.label}`}
+      <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={`${cur.id.toUpperCase()} · Language: ${cur.label}`}
         className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 text-sm text-alabaster/85 hover:border-gold/50">
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3Z" /></svg>
         <span className="uppercase">{cur.id}</span>

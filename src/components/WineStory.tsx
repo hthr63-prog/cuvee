@@ -1,3 +1,4 @@
+import { safeUrl } from '../lib/shop'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Bottle, Wine, WineType } from '../lib/types'
@@ -284,7 +285,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
             </motion.dl>
             {w.market && (
               <p className="mt-3 text-[13px] leading-relaxed opacity-75">
-                {w.market.estimate ? 'מחיר שוק משוער' : 'מחיר מדף'} לפי אלכס · {w.market.url ? <a href={w.market.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{w.market.store}</a> : w.market.store} · <span className="num">{w.market.at.split('-').reverse().join('/')}</span>
+                {w.market.estimate ? 'מחיר שוק משוער' : 'מחיר מדף'} לפי אלכס · {safeUrl(w.market.url) ? <a href={safeUrl(w.market.url)} target="_blank" rel="noreferrer" className="underline underline-offset-2">{w.market.store}</a> : w.market.store} · <span className="num">{w.market.at.split('-').reverse().join('/')}</span>
                 {w.market.newVintage ? <> · על המדפים עכשיו בציר <span className="num">{w.market.newVintage}</span>{w.market.newPrice ? <> ב־<span className="num">{ils(w.market.newPrice)}</span></> : null}</> : null}
               </p>
             )}
@@ -382,7 +383,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
               <div className="hidden lg:block" />
               <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.3 }} transition={{ type: 'spring', stiffness: 70, damping: 18 }} className="relative z-20">
                 <h2 className="font-display text-[clamp(34px,4vw,56px)] font-bold leading-[1.05]">עוד לא במרתף שלך</h2>
-                <p className="mt-3 text-lg">{w.market && !w.market.estimate ? <>על המדף ב{w.market.url ? <a href={w.market.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{w.market.store}</a> : w.market.store}, <span className="num">{ils(w.market.price)}</span>.</> : w.price ? <>בערך <span className="num">{ils(w.price)}</span>.</> : null}</p>
+                <p className="mt-3 text-lg">{w.market && !w.market.estimate ? <>על המדף ב{safeUrl(w.market.url) ? <a href={safeUrl(w.market.url)} target="_blank" rel="noreferrer" className="underline underline-offset-2">{w.market.store}</a> : w.market.store}, <span className="num">{ils(w.market.price)}</span>.</> : w.price ? <>בערך <span className="num">{ils(w.price)}</span>.</> : null}</p>
                 <div className="mt-8">
                   <div className="mb-2 flex items-baseline justify-between gap-3">
                     <span className="text-sm font-semibold" style={{ color: accent }}>חלון שתייה משוער, לבציר {w.vintage}</span>
@@ -392,7 +393,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                 </div>
                 <div className="mt-9 flex flex-wrap gap-2">
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={onClose} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>חזרה</motion.button>
-                  {w.market?.url && <a href={w.market.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>לחנות ↗</a>}
+                  {safeUrl(w.market?.url) && <a href={safeUrl(w.market?.url)} target="_blank" rel="noreferrer" className="flex min-h-12 items-center rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>לחנות ↗</a>}
                   <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
                 </div>
                 <p className="mt-4 text-xs opacity-60">המחיר מאתר החנות, לתאריך שנבדק, ואינו הצעה למכירה · {ALCOHOL_WARNING}</p>

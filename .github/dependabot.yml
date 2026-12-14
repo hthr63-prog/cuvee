@@ -1,0 +1,13 @@
+# Ron (ops): a weekly check of the libraries and the GitHub Actions steps. When one has a known
+# security hole, Dependabot opens a pull request with the fix; nothing is merged on its own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

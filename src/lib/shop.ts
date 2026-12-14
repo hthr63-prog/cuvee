@@ -8,6 +8,10 @@ import { findInCatalog } from './catalogSearch'
 import { followShelf } from './compose'
 import { YEAR, status } from './logic'
 
+/** A link that came with data (a shared fridge, a backup file) opens only if it is a plain web
+ *  address: a "javascript:" or "data:" link planted by someone else never runs. */
+export const safeUrl = (u?: string) => (u && /^https?:\/\//i.test(u.trim()) ? u.trim() : undefined)
+
 export interface Offer { store: string; price: number; url: string }
 
 let BY_URL: Map<string, { w: Winery; x: CatalogWine }> | null = null

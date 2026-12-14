@@ -89,5 +89,5 @@ export function arrange(model: CoolerModel, temps: number[], bottles: Bottle[], 
 }
 
 function reasonZone(name: string, temp: number, w: Wine) {
-  return `ל${name} (${temp}°), המתאים ל${TYPE_LABEL[w.type]}`
+  return `ל${name} (\u2066${temp}°\u2069), המתאים ל${TYPE_LABEL[w.type]}`
 }

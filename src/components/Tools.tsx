@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import type { Bottle, Fridge, Slot, Wine } from '../lib/types'
 import { STATUS, status } from '../lib/logic'
 import { arrange, type Move } from '../lib/arrange'
-import { localDay } from '../lib/shop'
+import { localDay, safeUrl } from '../lib/shop'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ils } from '../lib/logic'
@@ -307,7 +307,7 @@ export function GiftFinder() {
                       <span className="block text-xs leading-snug text-mist">{p.why}</span>
                     </span>
                   </button>
-                  <a href={p.offer.url} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5">
+                  <a href={safeUrl(p.offer.url)} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-white/5">
                     <span className="num block text-sm text-gold-2">{ils(p.offer.price)}</span>
                     <span className="block text-[11px] text-mist">{p.offer.store} ↗</span>
                   </a>
@@ -434,7 +434,9 @@ export function PrintMap() {
   const file = async () => {
     const el = document.querySelector('.map-paper')
     if (!el) return
-    const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${f?.name ?? 'המקרר'}</title><style>body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;color:#241713;margin:24px;font-size:13px}.flex{display:flex;gap:12px}.font-display{font-size:22px;font-weight:600}.num{font-variant-numeric:tabular-nums}.map-shelf>div:last-child{border-bottom:1px solid #ddd;padding:5px 0}.w-14{width:56px;flex-shrink:0;font-weight:600}.opacity-40,.opacity-50,.opacity-70{opacity:.6}.text-xs{font-size:11px}.mt-3{margin-top:12px}.border-b{border-bottom:1px solid #ccc;padding-bottom:8px}.justify-between{justify-content:space-between}</style></head><body>${el.innerHTML}</body></html>`
+    // the fridge's name is typed by people (a shared fridge: by others too), so it is escaped
+    const esc = (t: string) => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+    const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(f?.name ?? 'המקרר')}</title><style>body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;color:#241713;margin:24px;font-size:13px}.flex{display:flex;gap:12px}.font-display{font-size:22px;font-weight:600}.num{font-variant-numeric:tabular-nums}.map-shelf>div:last-child{border-bottom:1px solid #ddd;padding:5px 0}.w-14{width:56px;flex-shrink:0;font-weight:600}.opacity-40,.opacity-50,.opacity-70{opacity:.6}.text-xs{font-size:11px}.mt-3{margin-top:12px}.border-b{border-bottom:1px solid #ccc;padding-bottom:8px}.justify-between{justify-content:space-between}</style></head><body>${el.innerHTML}</body></html>`
     const { saveFile } = await import('../lib/backup')
     const r = await saveFile(new Blob([html], { type: 'text/html' }), `fridge-map-${new Date().toISOString().slice(0, 10)}.html`)
     if (r === 'saved') say('המפה נשמרה כקובץ')

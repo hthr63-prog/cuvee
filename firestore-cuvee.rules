@@ -25,7 +25,12 @@ service cloud.firestore {
                     && request.resource.data.name is string && request.resource.data.name.size() <= 24;
       // the person: only the last visit and clearing "must change password". The admin: a password reset.
       allow update: if cvKey(k) && (
-                       cvAdmin()
+                       // the admin: only a password reset, which points the name at a fresh sign-in
+                       // and always forces the person to choose a new password (they notice)
+                       (cvAdmin()
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','v','mustChange'])
+                        && request.resource.data.mustChange == true
+                        && request.resource.data.v > resource.data.v)
                     || (request.auth != null && resource.data.uid == request.auth.uid
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen','mustChange'])
                         && request.resource.data.get('mustChange', false) == false));
@@ -53,6 +58,11 @@ service cloud.firestore {
       function fIn() { return request.auth != null && request.auth.uid in resource.data.members; }
       function fAdded() { return request.resource.data.members.toSet().difference(resource.data.members.toSet()); }
       function fRemoved() { return resource.data.members.toSet().difference(request.resource.data.members.toSet()); }
+      // names can only be added at the end (joining) or taken out (leaving), never rewritten
+      function fPeopleAppended() { return request.resource.data.people.size() == resource.data.people.size() + 1
+                                   && request.resource.data.people[0:resource.data.people.size()] == resource.data.people; }
+      function fPeopleShrunk() { return request.resource.data.people.size() == request.resource.data.members.size()
+                                 && resource.data.people.toSet().hasAll(request.resource.data.people.toSet()); }
       function fData() { return request.resource.data.data is string && request.resource.data.data.size() < 900000; }
 
       allow get: if fIn();
@@ -69,13 +79,15 @@ service cloud.firestore {
                         && request.resource.data.proof == resource.data.join
                         && fAdded() == [request.auth.uid].toSet() && fRemoved().size() == 0
                         && request.resource.data.members.size() <= 6
-                        && request.resource.data.people.size() == request.resource.data.members.size())
+                        && request.resource.data.people.size() == request.resource.data.members.size()
+                        && fPeopleAppended())
                        // leaving (anyone but the owner)
                     || (fIn() && request.auth.uid != resource.data.owner && fChanged().hasOnly(['members','people'])
-                        && fRemoved() == [request.auth.uid].toSet() && fAdded().size() == 0)
+                        && fRemoved() == [request.auth.uid].toSet() && fAdded().size() == 0 && fPeopleShrunk())
                        // the owner: takes people out, changes the code
                     || (request.auth.uid == resource.data.owner && fChanged().hasOnly(['members','people','join','data','t'])
-                        && request.auth.uid in request.resource.data.members && fAdded().size() == 0));
+                        && request.auth.uid in request.resource.data.members && fAdded().size() == 0
+                        && (!fChanged().hasAny(['people']) || fPeopleShrunk())));
       allow delete: if request.auth != null && request.auth.uid == resource.data.owner;
       match /photos/{id} {
         function pIn() { return request.auth != null && request.auth.uid in get(/databases/$(database)/documents/cuvee_fridges/$(fid)).data.members; }

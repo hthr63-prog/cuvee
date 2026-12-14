@@ -44,13 +44,15 @@ async function prices(shop) {
 
 const data = JSON.parse(readFileSync(FILE, 'utf8'))
 let changed = 0, checked = 0
+// a store that was skipped shows as a yellow warning on the run in GitHub, so it isn't missed
+const warn = m => { console.error(m); if (process.env.GITHUB_ACTIONS) console.log(`::warning title=עדכון מחירים::${m}`) }
 for (const shop of SHOPS) {
   if (only.length && !only.includes(shop.key)) continue
   const known = data.w.filter(r => r[shop.col]).length
   let now
-  try { now = await prices(shop) } catch (e) { console.error(`${shop.name}: ${e.message}, מדלגים`); continue }
+  try { now = await prices(shop) } catch (e) { warn(`${shop.name}: ${e.message}, מדלגים`); continue }
   const found = data.w.filter(r => r[shop.col] && now.has(r[shop.col])).length
-  if (found < known * 0.5) { console.error(`${shop.name}: נמצאו רק ${found} מתוך ${known} מוצרים, מדלגים`); continue }
+  if (found < known * 0.5) { warn(`${shop.name}: נמצאו רק ${found} מתוך ${known} מוצרים, מדלגים. ייתכן שהחנות שינתה את האתר`); continue }
   let n = 0
   for (const r of data.w) {
     const p = r[shop.col] && now.get(r[shop.col])

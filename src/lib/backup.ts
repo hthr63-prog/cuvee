@@ -3,6 +3,7 @@ import type { Saved, Wine } from './types'
 import { STATUS, TYPE_LABEL, status } from './logic'
 import { KASHRUT_LABEL, kashrutOf, sizeOf } from './bottle'
 import { offers } from './shop'
+import { sane } from './sane'
 import { xlsx, type Cell } from './xlsx'
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10)
@@ -20,7 +21,7 @@ export function readBackup(text: string): Saved | null {
     const s = (o as { saved?: Saved }).saved ?? (o as Saved)
     if (!s || s.v !== 2 || !Array.isArray(s.fridges) || !Array.isArray(s.journal)) return null
     for (const f of s.fridges) if (!f || typeof f.id !== 'string' || !Array.isArray(f.bottles) || typeof f.modelId !== 'string') return null
-    return { ...s, customWines: Array.isArray(s.customWines) ? s.customWines : [], customModels: Array.isArray(s.customModels) ? s.customModels : [] }
+    return { ...s, customWines: Array.isArray(s.customWines) ? s.customWines.map(sane) : [], customModels: Array.isArray(s.customModels) ? s.customModels : [] }
   } catch { return null }
 }
 

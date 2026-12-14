@@ -84,7 +84,7 @@ export function CoolerTwin({ model, progress, compact, door, maxH: maxHIn, foote
           {/* control panel on the glass */}
           <div className="relative z-10 mx-[5%] mt-[2%] mb-[2%] flex shrink-0 items-center justify-between gap-2 rounded-[4px] bg-[#050506] px-3 py-1.5 shadow-[inset_0_1px_3px_rgb(0_0_0/.9),0_1px_0_rgb(255_255_255/.08)]" dir="ltr">
             <span className="truncate text-[10px] font-semibold tracking-[0.12em] text-[#cfcac2]/80">{model.brand.toUpperCase()}</span>
-            <button type="button" onClick={() => setSettings(true)} className="flex shrink-0 items-center gap-2.5 rounded px-1 hover:bg-white/5" aria-label="הגדרות מקרר וטמפרטורה">
+            <button type="button" onClick={() => setSettings(true)} className="flex shrink-0 items-center gap-2.5 rounded px-1 hover:bg-white/5" aria-label={`${model.zones.map((z, i) => `${temps[i] ?? z.temp}°`).join(' ')} · הגדרות מקרר וטמפרטורה`}>
               {model.zones.map((z, i) => {
                 const c = tempColor(temps[i] ?? z.temp)
                 return (

@@ -36,7 +36,7 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <fieldset className="mb-5"><legend className="mb-2 text-sm text-mist">{label}</legend><div className="flex flex-wrap gap-2">{children}</div></fieldset>
 )
 
-const STEPS = ['מה את/ה שותה', 'הסגנון', 'זנים', 'מדינות ויקבים', 'יינות שאהבת', 'תקציב וכשרות']
+const STEPS = ['מה שותים', 'הסגנון', 'זנים', 'מדינות ויקבים', 'יינות שאהבת', 'תקציב וכשרות']
 
 export function TasteQuiz() {
   const { s, dispatch } = useCellar()
@@ -78,10 +78,10 @@ export function TasteQuiz() {
     <div key="s">
       <Row label="גוף">{([[1, 'קליל'], [2, 'בינוני'], [3, 'מלא ועשיר']] as const).map(([v, l]) => <Chip key={v} on={p.body === v} onClick={() => set({ body: p.body === v ? undefined : v })}>{l}</Chip>)}</Row>
       <Row label="מתיקות">{([['dry', 'יבש'], ['off', 'חצי יבש'], ['sweet', 'מתוק']] as const).map(([v, l]) => <Chip key={v} on={p.sweet === v} onClick={() => set({ sweet: p.sweet === v ? undefined : v })}>{l}</Chip>)}</Row>
-      <Row label="עץ (חבית)">{([['none', 'בלי עץ, פירותי'], ['some', 'קצת'], ['lots', 'אוהב/ת עץ ווניל']] as const).map(([v, l]) => <Chip key={v} on={p.oak === v} onClick={() => set({ oak: p.oak === v ? undefined : v })}>{l}</Chip>)}</Row>
+      <Row label="עץ (חבית)">{([['none', 'בלי עץ, פירותי'], ['some', 'קצת'], ['lots', 'הרבה עץ ווניל']] as const).map(([v, l]) => <Chip key={v} on={p.oak === v} onClick={() => set({ oak: p.oak === v ? undefined : v })}>{l}</Chip>)}</Row>
     </div>,
     <div key="g">
-      <p className="mb-3 text-sm text-alabaster/80">לחיצה אחת: אוהב/ת. לחיצה שנייה: פחות אוהב/ת. שלישית: מבטלת.</p>
+      <p className="mb-3 text-sm text-alabaster/80">לחיצה אחת: אהבתי. לחיצה שנייה: פחות. לחיצה שלישית: ביטול.</p>
       {[showRed && ['אדומים', RED], showWhite && ['לבנים', WHITE]].filter(Boolean).map(x => {
         const [label, ids] = x as [string, string[]]
         return <Row key={label} label={label}>{ids.map(id => {
@@ -92,14 +92,14 @@ export function TasteQuiz() {
     </div>,
     <div key="c">
       <Row label="מדינות">{COUNTRY.map(c => <Chip key={c} on={!!p.countries?.includes(c)} onClick={() => set({ countries: toggle(p.countries, c) })}>{c}</Chip>)}</Row>
-      <label className="mb-2 grid gap-1 text-sm text-mist">יקבים שאת/ה אוהב/ת
+      <label className="mb-2 grid gap-1 text-sm text-mist">יקבים אהובים
         <input id="q-winery" className="field" value={wq} onChange={e => setWq(e.target.value)} placeholder="למשל: קסטל, ירדן, פלם, רקנאטי" autoComplete="off" />
       </label>
       {wineries.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{wineries.map(w => <button key={w.name} type="button" onClick={() => { set({ wineries: [...(p.wineries ?? []), w.name] }); setWq('') }} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">+ {w.name}</button>)}</div>}
       <div className="flex flex-wrap gap-2">{p.wineries?.map(w => <Chip key={w} on onClick={() => set({ wineries: toggle(p.wineries, w) })}>{w}</Chip>)}</div>
     </div>,
     <div key="l">
-      <label className="mb-2 grid gap-1 text-sm text-mist">יין שאת/ה זוכר/ת שאהבת, גם אם שתית אותו מזמן
+      <label className="mb-2 grid gap-1 text-sm text-mist">יין שאהבת ונשאר בזיכרון, גם אם שתית אותו מזמן
         <input id="q-loved" className="field" value={lq} onChange={e => setLq(e.target.value)} placeholder="שם היין או היקב" autoComplete="off" />
       </label>
       {lq.trim().length >= 2 && (

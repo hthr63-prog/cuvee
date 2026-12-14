@@ -1,4 +1,4 @@
-import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
+import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue, useReducedMotion } from 'framer-motion'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useCellar } from './lib/store'
 import { UiProvider, useUi } from './lib/ui'
@@ -334,7 +334,8 @@ function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
   const { s, dispatch } = useCellar()
   const { setSettings, say } = useUi()
   return (
-    <div className={`-mx-1 flex items-center gap-1.5 px-1 pb-0.5 ${compact ? 'scrollbar-none overflow-x-auto' : 'flex-wrap'}`} role="tablist" aria-label="המקררים שלי">
+    <div className={`-mx-1 flex items-center gap-1.5 px-1 pb-0.5 ${compact ? 'scrollbar-none overflow-x-auto' : 'flex-wrap'}`}>
+      <div role="tablist" aria-label="המקררים שלי" className={`flex items-center gap-1.5 ${compact ? '' : 'flex-wrap'}`}>
       {s.fridges.map(f => {
         const on = f.id === s.active
         const m = coolerById(f.modelId)
@@ -348,6 +349,7 @@ function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
           </button>
         )
       })}
+      </div>
       <button type="button" onClick={() => setSettings('add')} className={`flex ${compact ? 'min-h-11' : 'min-h-9'} shrink-0 items-center gap-1 rounded-full border border-dashed border-white/20 px-3 text-sm text-mist hover:border-gold/60 hover:text-gold-2`}>+ מקרר</button>
     </div>
   )
@@ -480,6 +482,8 @@ function Word({ p, from, to, children }: { p: MotionValue<number>; from: number;
   const o = useTransform(p, [from, to], [0.14, 1])
   const y = useTransform(p, [from, to], [18, 0])
   const blur = useTransform(p, [from, to], ['blur(6px)', 'blur(0px)'])
+  // "reduce motion" on the phone: the words are simply there, clear, from the start
+  if (useReducedMotion()) return <span className="inline-block">{children}&nbsp;</span>
   return <motion.span style={{ opacity: o, y, filter: blur }} className="inline-block">{children}&nbsp;</motion.span>
 }
 
@@ -515,7 +519,7 @@ function Footer() {
   return (
     <footer className="border-t border-white/[0.06] px-4 pb-28 pt-8 text-center text-sm text-mist">
       <span className="font-display text-gold-2">המרתף</span> · נתוני הבקבוקים, חלונות השתייה ומפרטי המקררים הם הערכות · {account.status === 'local' ? 'הנתונים נשמרים בדפדפן הזה' : 'הנתונים נשמרים בחשבון שלך ומסונכרנים בין המכשירים'}
-      <div className="mt-2 text-xs opacity-70" dir="ltr" data-no-tr>Cellar photos: Richard Alvin; Stephanie Chapman, Denbies (CC BY 2.0, via Open Images)</div>
+      <div className="mt-2 text-xs opacity-80" dir="ltr" data-no-tr>Cellar photos: Richard Alvin; Stephanie Chapman, Denbies (CC BY 2.0, via Open Images)</div>
       <LegalLinks className="mt-4" />
     </footer>
   )
