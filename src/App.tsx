@@ -13,6 +13,8 @@ import { HeroStage } from './components/HeroStage'
 import { JoinInvite } from './components/ShareFridge'
 import { ActivityPanel, AlertPill, ShoppingPanel } from './components/Shopping'
 import { DecantTimers } from './components/Decant'
+import { FindBottle, GiftFinder, InventoryCount } from './components/Tools'
+import { ago } from './components/Shopping'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
 import { setLanguage, tr } from './lib/i18n'
@@ -139,14 +141,16 @@ function WineGauge() {
   const { scrollYProgress, scrollY } = useScroll()
   const fill = useSpring(scrollYProgress, { stiffness: 80, damping: 20, restDelta: 0.001 })
   const level = useTransform(fill, [0, 1], [33, 9])
-  const show = useTransform(scrollY, (v: number): number => (v > window.innerHeight * 2.4 ? 1 : 0))
+  // out of the way while the fridge's own controls are at the bottom of the screen
+  const overFridge = () => { const r = document.getElementById('cellar')?.getBoundingClientRect(); return !!r && r.top < window.innerHeight && r.bottom > window.innerHeight - 120 }
+  const show = useTransform(scrollY, (v: number): number => (v > window.innerHeight * 2.4 && !overFridge() ? 1 : 0))
   const o = useSpring(show, { stiffness: 200, damping: 30 })
   const pe = useTransform(o, v => (v > 0.5 ? 'auto' : 'none'))
   const tilt = useTransform(useSpring(useTransform(scrollY, v => v), { stiffness: 40, damping: 12 }), v => Math.sin(v / 140) * 4)
   return (
     <motion.button type="button" aria-label="חזרה למעלה" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} style={{ opacity: o, pointerEvents: pe }}
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-gold/30 bg-obsidian/70 shadow-[0_10px_30px_-10px_rgb(0_0_0/.8)] backdrop-blur-xl">
-      <motion.svg viewBox="0 0 32 48" className="h-9 w-6" style={{ rotate: tilt }}>
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-gold/25 bg-obsidian/60 shadow-[0_10px_30px_-10px_rgb(0_0_0/.8)] backdrop-blur-xl">
+      <motion.svg viewBox="0 0 32 48" className="h-8 w-[21px]" style={{ rotate: tilt }}>
         <defs><clipPath id="gauge-bowl"><path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" /></clipPath></defs>
         <g clipPath="url(#gauge-bowl)"><motion.rect x="0" width="32" height="40" fill="#9b1b30" style={{ y: level }} /></g>
         <path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" fill="none" stroke="#e5c158" strokeWidth="1.6" />
@@ -186,7 +190,7 @@ function Panel({ title, children, aside, delay = 0 }: { title: string; children:
 function CellarSection() {
   const compact = useMedia('(max-width: 1023px)')
   const { s, temps } = useCellar()
-  const { shelf, setShelf, setSettings } = useUi()
+  const { shelf, setShelf, setSettings, setTool } = useUi()
   const model = s.model
   const occ = useMemo(() => occupancy(s.bottles), [s.bottles])
   const filled = (i: number) => Array.from({ length: model.shelves[i].slots }, (_, j) => occ.get(`${i}:${j}`)).filter(Boolean).length
@@ -203,6 +207,8 @@ function CellarSection() {
     setTimeout(() => setShelf(i), 650)
   }
   useEffect(() => { setShelf(null) }, [s.active, model.id, setShelf])
+  // a shelf asked for from outside ("where is the bottle?"): the door opens first
+  useEffect(() => { if (shelf !== null) setOpen(true) }, [shelf])
 
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
@@ -227,6 +233,12 @@ function CellarSection() {
   }, [])
   const hint = useTransform(door, [0, 0.3], [1, 0])
 
+  const Find = (
+    <button type="button" onClick={() => setTool('find')} aria-label="איפה הבקבוק? חיפוש בכל המקררים" title="איפה הבקבוק?"
+      className={`flex ${compact ? 'h-11 w-11' : 'h-9 w-9'} shrink-0 items-center justify-center rounded-full border border-white/15 text-alabaster/85 transition hover:border-gold/60 hover:text-gold-2`}>
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+    </button>
+  )
   const ShelfButtons = (
     <div className={compact ? 'scrollbar-none flex gap-1.5 overflow-x-auto pe-6 [mask-image:linear-gradient(to_left,#000_calc(100%-28px),transparent)]' : 'grid grid-cols-2 gap-1.5'} role="group" aria-label="מדפים">
       {model.shelves.map((sh, i) => {
@@ -266,6 +278,7 @@ function CellarSection() {
             <FridgeSwitcher compact />
             <div className="flex items-center gap-2">
               <button type="button" onClick={open ? closeDoor : () => setOpen(true)} className="min-h-11 shrink-0 rounded-full bg-gold px-4 text-sm font-medium text-obsidian">{open ? 'סגירת הדלת' : 'פתיחת הדלת'}</button>
+              {Find}
               <div className="min-w-0 flex-1">{ShelfButtons}</div>
             </div>
           </div>
@@ -278,7 +291,7 @@ function CellarSection() {
                 <div className="truncate font-display text-2xl leading-tight" dir="ltr">{model.model}</div>
                 <div className="num mt-1 flex flex-wrap gap-x-3 text-sm">{model.zones.map((z, i) => <span key={i} style={{ color: tempColor(temps[i] ?? z.temp) }}>{z.name} {temps[i] ?? z.temp}°</span>)}</div>
               </div>
-              <button type="button" onClick={() => setSettings(true)} className="min-h-9 shrink-0 rounded-full border border-white/10 px-3 text-sm hover:border-gold/50">הגדרות</button>
+              <div className="flex shrink-0 gap-1.5">{Find}<button type="button" onClick={() => setSettings(true)} className="min-h-9 shrink-0 rounded-full border border-white/10 px-3 text-sm hover:border-gold/50">הגדרות</button></div>
             </div>
             <button type="button" onClick={open ? closeDoor : () => setOpen(true)} className="min-h-11 rounded-full bg-gold text-sm font-medium text-obsidian transition hover:bg-gold-2">{open ? 'סגירת הדלת' : 'פתיחת הדלת'}</button>
             <div className="scrollbar-none -mx-1 max-h-[38svh] overflow-y-auto px-1">{ShelfButtons}</div>
@@ -316,8 +329,9 @@ function FridgeSwitcher({ compact = false }: { compact?: boolean }) {
 
 function CellarDetails() {
   const { s, wine } = useCellar()
-  const { select, openScanner } = useUi()
+  const { select, openScanner, setTool } = useUi()
   const model = s.model
+  const counted = s.seen?.['count:' + s.active]
   const wines = s.bottles.map(b => ({ b, w: wine(b.wineId)! })).filter(x => x.w)
   const byType = useMemo(() => {
     const m = new Map<WineType, number>()
@@ -330,7 +344,7 @@ function CellarDetails() {
   const waiting = wines.filter(({ b }) => !b.slot)
 
   return (
-    <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 lg:grid-cols-2">
+    <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 md:grid-cols-2">
       <div id="notes" className="grid scroll-mt-24 content-start gap-5">
       <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length} בקבוקים</span>}>
         {alerts.length ? (
@@ -388,12 +402,23 @@ function CellarDetails() {
               </li>
             ))}
           </ul>
-          {wines.length > 0 && <div className="mt-5 flex flex-wrap gap-2">
-            <MagneticButton variant="ghost" onClick={() => {
-              const occ = new Set(s.bottles.filter(b => b.slot).map(b => `${b.slot!.shelf}:${b.slot!.idx}`))
-              for (let i = 0; i < model.shelves.length; i++) for (let j = 0; j < model.shelves[i].slots; j++) if (!occ.has(`${i}:${j}`)) { openScanner({ shelf: i, idx: j }, 'manual'); return }
-            }}>הוספת בקבוק</MagneticButton>
+          {wines.length > 0 && <div className="mt-5 grid grid-cols-3 gap-2" role="group" aria-label="פעולות במרתף">
+            {([
+              ['הוספת בקבוק', 'M12 5v14M5 12h14', () => {
+                const occ = new Set(s.bottles.filter(b => b.slot).map(b => `${b.slot!.shelf}:${b.slot!.idx}`))
+                for (let i = 0; i < model.shelves.length; i++) for (let j = 0; j < model.shelves[i].slots; j++) if (!occ.has(`${i}:${j}`)) { openScanner({ shelf: i, idx: j }, 'manual'); return }
+                openScanner(null, 'manual')
+              }],
+              ['ספירת מלאי', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2', () => setTool('count')],
+              ['איפה הבקבוק?', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5', () => setTool('find')],
+            ] as [string, string, () => void][]).map(([l, d, f]) => (
+              <button key={l} type="button" onClick={f} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.02] px-1 text-[13px] transition hover:border-gold/50 hover:text-gold-2">
+                <svg viewBox="0 0 24 24" className="h-5 w-5 text-gold-2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+                {l}
+              </button>
+            ))}
           </div>}
+          {wines.length > 0 && <p className="mt-3 text-xs text-mist">{counted ? `נספר לאחרונה ${ago(counted)}` : 'עוד לא נעשתה ספירת מלאי במקרר הזה'}</p>}
         </Panel>
         <ShoppingPanel />
       </div>
@@ -487,6 +512,7 @@ function Cellar() {
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
             <SectionHead id="sommelier" title="אלכס, הסומלייה האישי" sub="שואלים אותו כל שאלה על היין. ממליץ מה לפתוח מתוך המקרר לפי הארוחה והאווירה, לומד מהדירוגים שלך מה כדאי לקנות, ומסמן סגנונות שפחות אהבת." />
             <Suspense fallback={<div className="min-h-[70svh]" />}><SommelierPanel /></Suspense>
+            <div className="mt-6"><GiftFinder /></div>
           </section>
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
             <SectionHead id="journal" title="היסטוריית טעימות" sub="כל יין ששתית, מהמקרר או מכל מקום אחר, גם מזמן: ארומה, גוף וטאנינים, חמיצות, סיומת וציון מ־100." />
@@ -499,6 +525,7 @@ function Cellar() {
         <JoinInvite />
         {s.fridges.length > 0 && <AlertPill />}
         <DecantTimers />
+        {s.fridges.length > 0 && <><FindBottle /><InventoryCount /></>}
         <Suspense fallback={null}><TasteQuiz /></Suspense>
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />

@@ -9,7 +9,10 @@ import { MagneticButton } from './MagneticButton'
 const site = () => location.origin + location.pathname
 const link = (code: string) => `${site()}#join=${code}`
 const F = () => import('../lib/fire')
-const msg = async (e: unknown) => (await F()).fireMessage(e)
+// shared fridges need their own Firestore rules: when those are missing, say so plainly
+const msg = async (e: unknown) => (e as { code?: string })?.code === 'PERMISSION_DENIED'
+  ? 'המקרר המשותף עוד לא הופעל באתר: צריך לפרסם את כללי האבטחה החדשים ב־Firebase (firestore-cuvee.rules). עד אז המקרר נשמר רק אצלך.'
+  : (await F()).fireMessage(e)
 
 /** Sharing one fridge with a partner: an invite link, who is in, and the way out. */
 export function ShareFridge({ fridge }: { fridge: Fridge }) {

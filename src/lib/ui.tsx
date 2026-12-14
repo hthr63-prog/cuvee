@@ -31,6 +31,9 @@ interface Ui {
   /** the taste questionnaire */
   quiz: boolean
   setQuiz: (b: boolean) => void
+  /** the inventory count, or "where is the bottle?" */
+  tool: 'count' | 'find' | null
+  setTool: (t: 'count' | 'find' | null) => void
 }
 
 const C = createContext<Ui | null>(null)
@@ -47,6 +50,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [rating, setRating] = useState<string | null>(null)
   const [peek, setPeek] = useState<Wine | null>(null)
   const [quiz, setQuiz] = useState(false)
+  const [tool, setTool] = useState<Ui['tool']>(null)
 
   const burst = useCallback((x: number, y: number) => {
     const id = Date.now() + Math.random()
@@ -76,11 +80,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
     openScanner: (slot = null, tab = 'scan') => setScanner({ open: true, slot, tab }),
     closeScanner: () => setScanner(s => ({ ...s, open: false })),
     picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say,
-    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz,
-  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz])
+    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, tool, setTool,
+  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, tool])
 
   // tests on the dev server open a bottle directly (left out of the real build)
-  if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select }
+  if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select, setTool: v.setTool, setShelf: v.setShelf }
   return <C.Provider value={v}>{children}</C.Provider>
 }
 
