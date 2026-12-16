@@ -1,4 +1,4 @@
-import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform, type MotionValue, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, useScroll, useSpring, useTransform } from 'framer-motion'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useCellar } from './lib/store'
 import { UiProvider, useUi } from './lib/ui'
@@ -18,7 +18,7 @@ import { ago } from './components/Shopping'
 import { localDay } from './lib/shop'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
 import { AccountButton, LangMenu } from './components/AccountMenu'
-import { setLanguage, tr } from './lib/i18n'
+import { setLanguage } from './lib/i18n'
 import { AuthGate, Brand, Mark } from './components/AuthGate'
 import { ConsentBanner, LegalLinks, LegalSheet } from './components/Legal'
 
@@ -63,10 +63,56 @@ function useEver(on: boolean) {
 }
 
 const SECTIONS = [
-  { id: 'cellar', label: 'המקרר' },
-  { id: 'sommelier', label: 'הסומלייה' },
-  { id: 'journal', label: 'יומן טעימות' },
+  { id: 'cellar', label: 'המקרר', icon: 'M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6 10h12M9 6v2M9 13v3' },
+  { id: 'shopping', label: 'קניות', icon: 'M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2' },
+  { id: 'sommelier', label: 'אלכס', icon: 'M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5' },
+  { id: 'journal', label: 'יומן', icon: 'M6 3h11a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 11h6' },
 ]
+
+/** Which section is on the screen now (for the top links and the tab bar): the last one whose top has passed the upper third. */
+function useActive() {
+  const [active, setActive] = useState('')
+  useEffect(() => {
+    let raf = 0
+    const look = () => {
+      raf = 0
+      const line = innerHeight * 0.35
+      let on = ''
+      for (const x of SECTIONS) { const el = document.getElementById(x.id); if (el && el.getBoundingClientRect().top < line) on = x.id }
+      const top = document.getElementById('cellar')?.getBoundingClientRect().top ?? 0
+      setActive(top > line ? '' : on)
+    }
+    const on = () => { if (!raf) raf = requestAnimationFrame(look) }
+    addEventListener('scroll', on, { passive: true }); addEventListener('resize', on)
+    const t = setTimeout(look, 600)
+    return () => { removeEventListener('scroll', on); removeEventListener('resize', on); clearTimeout(t); cancelAnimationFrame(raf) }
+  }, [])
+  return active
+}
+
+/** On a phone: the app's four places at the bottom of the screen, under the thumb. */
+function TabBar() {
+  const active = useActive()
+  const go = (id: string) => {
+    const el = document.getElementById(id)
+    if (!el) return
+    if (active === id) window.scrollTo({ top: id === 'cellar' ? 0 : el.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' })
+    else el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  return (
+    <nav aria-label="ניווט" className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-obsidian/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+      <div className="mx-auto grid max-w-md grid-cols-4">
+        {SECTIONS.map(x => (
+          <button key={x.id} type="button" onClick={() => go(x.id)} aria-current={active === x.id ? 'true' : undefined}
+            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${active === x.id ? 'text-gold-2' : 'text-alabaster/60'}`}>
+            <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth={active === x.id ? 1.9 : 1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={x.icon} /></svg>
+            {x.label}
+          </button>
+        ))}
+      </div>
+    </nav>
+  )
+}
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
@@ -81,31 +127,17 @@ function useMedia(q: string) {
 
 /** Fixed ambient light: cool white-wine LEDs at the top of the page, warming to Cabernet as you descend. */
 function Ambient() {
-  const { scrollYProgress } = useScroll()
-  const a = useTransform(scrollYProgress, [0, 0.35, 0.7, 1], ['rgb(140 190 235 / .16)', 'rgb(236 210 150 / .12)', 'rgb(125 26 49 / .34)', 'rgb(94 18 36 / .42)'])
-  const b = useTransform(scrollYProgress, [0, 0.5, 1], ['rgb(94 18 36 / .18)', 'rgb(94 18 36 / .26)', 'rgb(212 175 55 / .10)'])
-  const y = useTransform(scrollYProgress, [0, 1], ['0%', '30%'])
-  const bg = useMotionTemplate`radial-gradient(70% 55% at 75% 0%, ${a}, transparent 70%), radial-gradient(60% 50% at 10% 100%, ${b}, transparent 70%)`
-  return (
-    <motion.div aria-hidden className="pointer-events-none fixed inset-0 -z-10" style={{ background: bg, y }}>
-      <div className="absolute inset-0 opacity-[0.035] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:3px_3px]" />
-    </motion.div>
-  )
+  return <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(80%_45%_at_70%_0%,rgb(125_26_49/.16),transparent_70%)]" />
 }
 
 function Header() {
   const { scrollYProgress } = useScroll()
   const x = useSpring(scrollYProgress, { stiffness: 140, damping: 30, restDelta: 0.001 })
-  const [active, setActive] = useState('cellar')
+  const active = useActive()
   const { scrollY } = useScroll()
   const bgA = useTransform(scrollY, [0, 160], [0.35, 0.82])
   const headBg = useMotionTemplate`rgb(13 11 14 / ${bgA})`
   const { openScanner } = useUi()
-  useEffect(() => {
-    const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && setActive(e.target.id)), { rootMargin: '-45% 0px -50% 0px' })
-    SECTIONS.forEach(s => { const el = document.getElementById(s.id); if (el) io.observe(el) })
-    return () => io.disconnect()
-  }, [])
   return (
     <motion.header style={{ backgroundColor: headBg }} className="sticky top-0 z-50 border-b border-white/[0.06] backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
@@ -125,62 +157,29 @@ function Header() {
         </nav>
         <LangMenu />
         <span className="hidden sm:block"><MagneticButton variant="gold" onClick={() => openScanner()}>סריקת תווית</MagneticButton></span>
-        <button type="button" onClick={() => openScanner()} aria-label="סריקת תווית" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold text-obsidian sm:hidden">
+        <button type="button" onClick={() => openScanner()} aria-label="סריקת תווית" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 text-gold-2 sm:hidden">
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16" /></svg>
         </button>
         <AccountButton />
       </div>
-      <motion.div className="absolute inset-x-0 bottom-0 h-px origin-left rtl:origin-right bg-gradient-to-r rtl:bg-gradient-to-l from-gold-2 via-gold to-cabernet-2" style={{ scaleX: x }} />
+      <motion.div className="absolute inset-x-0 bottom-0 h-px origin-left rtl:origin-right bg-gold-2/60" style={{ scaleX: x }} />
     </motion.header>
   )
 }
 
 
-/**
- * A glass in the corner that fills with wine as you go down the page, and
- * empties as you come back up. Tap it to return to the top.
- */
-function WineGauge() {
-  const { scrollYProgress, scrollY } = useScroll()
-  const fill = useSpring(scrollYProgress, { stiffness: 80, damping: 20, restDelta: 0.001 })
-  const level = useTransform(fill, [0, 1], [33, 9])
-  // out of the way while the fridge's own controls are at the bottom of the screen
-  const overFridge = () => { const r = document.getElementById('cellar')?.getBoundingClientRect(); return !!r && r.top < window.innerHeight && r.bottom > window.innerHeight - 120 }
-  const show = useTransform(scrollY, (v: number): number => (v > window.innerHeight * 2.4 && !overFridge() ? 1 : 0))
-  const o = useSpring(show, { stiffness: 200, damping: 30 })
-  const pe = useTransform(o, v => (v > 0.5 ? 'auto' : 'none'))
-  const tilt = useTransform(useSpring(useTransform(scrollY, v => v), { stiffness: 40, damping: 12 }), v => Math.sin(v / 140) * 4)
-  return (
-    <motion.button type="button" aria-label="חזרה למעלה" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} style={{ opacity: o, pointerEvents: pe }}
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-gold/25 bg-obsidian/60 shadow-[0_10px_30px_-10px_rgb(0_0_0/.8)] backdrop-blur-xl">
-      <motion.svg viewBox="0 0 32 48" className="h-8 w-[21px]" style={{ rotate: tilt }}>
-        <defs><clipPath id="gauge-bowl"><path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" /></clipPath></defs>
-        <g clipPath="url(#gauge-bowl)"><motion.rect x="0" width="32" height="40" fill="#9b1b30" style={{ y: level }} /></g>
-        <path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" fill="none" stroke="#e5c158" strokeWidth="1.6" />
-        <path d="M16 32 V43 M10 45 H22" stroke="#e5c158" strokeWidth="1.6" strokeLinecap="round" />
-      </motion.svg>
-    </motion.button>
-  )
-}
-
 function Panel({ title, children, aside, delay = 0 }: { title: string; children: React.ReactNode; aside?: React.ReactNode; delay?: number }) {
-  // a slow drift against the scroll gives the panels depth
-  const ref = useRef<HTMLDivElement>(null)
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] })
-  const y = useSpring(useTransform(scrollYProgress, [0, 1], [28, -28]), { stiffness: 90, damping: 22 })
   return (
-    <motion.div ref={ref} style={{ y }}>
     <motion.section
-      initial={{ opacity: 0, y: 60, rotateX: 8 }} whileInView={{ opacity: 1, y: 0, rotateX: 0 }} viewport={{ once: true, margin: '-60px' }}
-      transition={{ type: 'spring', stiffness: 90, damping: 18, delay }}
-      className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-6"
+      initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }}
+      transition={{ duration: 0.35, ease: 'easeOut', delay: delay * 0.5 }}
+      className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-6"
     >
       <div className="mb-4 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl">{title}</h2>{aside}
       </div>
       {children}
     </motion.section>
-    </motion.div>
   )
 }
 
@@ -311,7 +310,7 @@ function CellarSection() {
             </div>
           </div>
         ) : (
-          <aside className="flex min-h-0 flex-col gap-4 self-center rounded-[28px] border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+          <aside className="flex min-h-0 flex-col gap-4 self-center rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5">
             <FridgeSwitcher />
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -482,31 +481,12 @@ function CellarDetails() {
   )
 }
 
-/** One word of a heading that lights up as the heading scrolls into view. */
-function Word({ p, from, to, children }: { p: MotionValue<number>; from: number; to: number; children: string }) {
-  const o = useTransform(p, [from, to], [0.14, 1])
-  const y = useTransform(p, [from, to], [18, 0])
-  const blur = useTransform(p, [from, to], ['blur(6px)', 'blur(0px)'])
-  // "reduce motion" on the phone: the words are simply there, clear, from the start
-  if (useReducedMotion()) return <span className="inline-block">{children}&nbsp;</span>
-  return <motion.span style={{ opacity: o, y, filter: blur }} className="inline-block">{children}&nbsp;</motion.span>
-}
-
-function SectionHead({ id, title: he, sub }: { id: string; title: string; sub: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const title = tr(he)
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.95', 'start 0.45'] })
-  const words = title.split(' ')
-  const subO = useTransform(scrollYProgress, [0.6, 1], [0, 1])
-  const line = useTransform(scrollYProgress, [0, 1], [0, 1])
+function SectionHead({ id, title, sub }: { id: string; title: string; sub?: string }) {
   return (
-    <div id={id} ref={ref} className="mb-8 scroll-mt-20">
-      <motion.div style={{ scaleX: line }} className="mb-5 h-px w-40 origin-left rtl:origin-right bg-gradient-to-r rtl:bg-gradient-to-l from-gold-2 to-transparent" />
-      <h2 className="font-display text-[clamp(36px,5.5vw,72px)] leading-[1.02]">
-        {words.map((w, i) => <Word key={i} p={scrollYProgress} from={i / words.length * 0.8} to={i / words.length * 0.8 + 0.3}>{w}</Word>)}
-      </h2>
-      <motion.p style={{ opacity: subO }} className="mt-3 max-w-2xl text-lg text-mist">{sub}</motion.p>
-    </div>
+    <motion.div id={id} className="mb-6 scroll-mt-20" initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.4, ease: 'easeOut' }}>
+      <h2 className="font-display text-[clamp(32px,4.5vw,52px)] leading-[1.05]">{title}</h2>
+      {sub && <p className="mt-2 max-w-2xl text-base text-mist">{sub}</p>}
+    </motion.div>
   )
 }
 
@@ -570,12 +550,12 @@ function Cellar() {
           <CellarSection />
           <CellarDetails />
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
-            <SectionHead id="sommelier" title="אלכס, הסומלייה האישי" sub="שואלים אותו כל שאלה על היין. ממליץ מה לפתוח מתוך המקרר לפי הארוחה והאווירה, לומד מהדירוגים שלך מה כדאי לקנות, ומסמן סגנונות שפחות אהבת." />
+            <SectionHead id="sommelier" title="אלכס" sub="הסומלייה שלך: מה לפתוח הערב, מה לקנות, מה מתאים לארוחה." />
             <Suspense fallback={<div className="min-h-[70svh]" />}><SommelierPanel /></Suspense>
             <div className="mt-6"><GiftFinder /></div>
           </section>
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
-            <SectionHead id="journal" title="היסטוריית טעימות" sub="כל יין ששתית, מהמקרר או מכל מקום אחר, גם מזמן: ארומה, גוף וטאנינים, חמיצות, סיומת וציון מ־100." />
+            <SectionHead id="journal" title="יומן טעימות" />
             <Suspense fallback={<div className="min-h-[50svh]" />}><TastingJournal /></Suspense>
           </section>
         </main>
@@ -588,7 +568,7 @@ function Cellar() {
         <DecantTimers />
         {s.fridges.length > 0 && <><FindBottle /><InventoryCount /><ArrangeSheet /><PrintMap /><VerticalSheet /><CompareSheet /></>}
         <Suspense fallback={null}><TasteQuiz /></Suspense>
-        {s.fridges.length > 0 && <WineGauge />}
+        {s.fridges.length > 0 && <TabBar />}
         <Bursts />
         <Toast />
       </UiProvider>

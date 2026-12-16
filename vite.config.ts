@@ -1,4 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -60,11 +62,43 @@ self.addEventListener('fetch', e => {
 })
 `
 
+/*
+ * Reading a photographed wine list on the phone itself (no server, no outside service):
+ * Tesseract's engine and its Hebrew and English data, served from the site's own /ocr/.
+ * Only fetched the first time someone photographs a list; not kept for offline.
+ */
+const need = createRequire(import.meta.url)
+const OCR: Record<string, () => string> = {
+  'worker.min.js': () => need.resolve('tesseract.js/dist/worker.min.js'),
+  'tesseract-core-lstm.wasm.js': () => need.resolve('tesseract.js-core/tesseract-core-lstm.wasm.js'),
+  'tesseract-core-simd-lstm.wasm.js': () => need.resolve('tesseract.js-core/tesseract-core-simd-lstm.wasm.js'),
+  'tesseract-core-relaxedsimd-lstm.wasm.js': () => need.resolve('tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js'),
+  'heb.traineddata.gz': () => need.resolve('@tesseract.js-data/heb/4.0.0_best_int/heb.traineddata.gz'),
+  'eng.traineddata.gz': () => need.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'),
+  // Tesseract and tesseract.js: Apache License 2.0
+  'LICENSE.txt': () => need.resolve('tesseract.js/package.json').replace(/package\.json$/, 'LICENSE.md'),
+}
+const ocr = (): Plugin => ({
+  name: 'ocr-files',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const m = req.url?.match(/\/ocr\/([\w.-]+)$/)
+      const f = m && OCR[m[1]]
+      if (!f) return next()
+      res.setHeader('Content-Type', m[1].endsWith('.js') ? 'text/javascript' : m[1].endsWith('.txt') ? 'text/plain' : 'application/octet-stream')
+      res.end(readFileSync(f()))
+    })
+  },
+  generateBundle() {
+    for (const [name, f] of Object.entries(OCR)) this.emitFile({ type: 'asset', fileName: 'ocr/' + name, source: readFileSync(f()) })
+  },
+})
+
 // base './' so the build can be served from any sub-path (and as an artifact)
 export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(BUILD) },
   // data files load as JSON.parse('…'), which a phone reads much faster than the same object as code
   json: { stringify: true },
-  plugins: [react(), tailwindcss(), version(), offline()],
+  plugins: [react(), tailwindcss(), version(), offline(), ocr()],
 })

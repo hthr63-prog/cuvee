@@ -280,12 +280,12 @@ export function GiftFinder() {
   const shown = all.slice(page * per, page * per + per)
 
   return (
-    <div id="gift" className="scroll-mt-24 rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-7">
+    <div id="gift" className="scroll-mt-24 rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-display text-3xl">יין למתנה</h3>
         <span className="num text-sm text-mist">{all.length ? `${all.length} מתאימים` : ''}</span>
       </div>
-      <p className="mt-1 text-sm text-mist">בוחרים למי ובאיזה תקציב, ואלכס מציע כמה בקבוקים מיקבים שונים, עם החנות שבה הם הכי זולים היום.</p>
+      <p className="mt-1 text-sm text-mist">למי ובאיזה תקציב, ואלכס בוחר.</p>
       <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-8">
         <div className="grid content-start gap-4">
           <Chips label="למי" value={who} options={WHO} onChange={setWho} cols="grid-cols-3" />
@@ -488,7 +488,7 @@ export function VerticalPanel() {
   const { setTool, setVertical } = useUi()
   if (!v.length) return null
   return (
-    <div id="vertical" className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-6">
+    <div id="vertical" className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-6">
       <div className="mb-1 flex items-baseline justify-between gap-3"><h2 className="font-display text-2xl">טעימה אנכית</h2><span className="num text-sm text-mist">{v.length}</span></div>
       <p className="mb-3 text-sm text-mist">יש לך כמה בצירים של אותו יין. פותחים אותם באותו ערב, ומגלים מה השנים עשו לו.</p>
       <ul className="grid gap-1.5">

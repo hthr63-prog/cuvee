@@ -1,3 +1,4 @@
+import { Lock } from './Bits'
 import { safeUrl } from '../lib/shop'
 import { similar } from '../lib/similar'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
@@ -127,7 +128,7 @@ function BottleHold({ b, accent }: { b: Bottle; accent: string }) {
   )
   return b.hold ? (
     <button type="button" onClick={() => setEdit(true)} data-hold className="mt-6 flex w-full items-start gap-3 rounded-2xl border px-4 py-3 text-start" style={{ borderColor: accent, background: 'rgb(122 20 38 / .05)' }}>
-      <span aria-hidden className="text-xl leading-none">🔒</span>
+      <Lock className="mt-0.5 h-5 w-5 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold">שמור{b.hold.why ? `: ${b.hold.why}` : ''}</span>
         <span className="block text-sm opacity-70">{b.hold.by ? `${b.hold.by} סימן שלא פותחים בלי לשאול` : 'לא פותחים בלי לשאול'} · לחיצה לעריכה</span>
@@ -135,7 +136,7 @@ function BottleHold({ b, accent }: { b: Bottle; accent: string }) {
     </button>
   ) : (
     <div className="mt-4" data-hold>
-      <button type="button" onClick={() => setEdit(true)} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}>🔒 לשמור לאירוע</button>
+      <button type="button" onClick={() => setEdit(true)} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}><span className="inline-flex items-center gap-2"><Lock />לשמור לאירוע</span></button>
     </div>
   )
 }

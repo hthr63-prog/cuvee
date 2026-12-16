@@ -41,11 +41,11 @@ export function Onboarding() {
         </motion.div>
 
         <ol className="mt-10 grid gap-8">
-          <li className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 sm:p-7">
+          <li className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
             <h2 className="flex items-baseline gap-3 font-display text-2xl"><span className="num text-gold-2">1</span>איך נקרא למקרר?</h2>
             <input className="field mt-4 text-base" value={name} onChange={e => setName(e.target.value)} placeholder="למשל: המקרר במטבח" aria-label="שם המקרר" />
           </li>
-          <li className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 sm:p-7">
+          <li className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
             <h2 className="flex items-baseline gap-3 font-display text-2xl"><span className="num text-gold-2">2</span>איזה דגם?</h2>
             <p className="mt-1 mb-4 text-sm text-mist">חפשו לפי יצרן או מספר דגם. לא מוצאים? אפשר להוסיף את המידות והאזורים ידנית בתחתית הרשימה.</p>
             <ModelSelector value={model} onPick={setModel} />

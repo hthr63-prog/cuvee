@@ -9,6 +9,7 @@ import { ils, TYPE_LABEL } from '../lib/logic'
 import { parseCsv, plan, readTable, rowsOf, type Planned } from '../lib/importer'
 import { judge, parseMenu, picks, fromPhoto, type Judged, type MenuItem } from '../lib/menu'
 import { aiError, canRecognize, readWineList } from '../lib/ai'
+import { readText, warmOcr } from '../lib/ocr'
 import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
 
@@ -105,8 +106,9 @@ export function MenuSheet() {
   const [text, setText] = useState('')
   const [items, setItems] = useState<MenuItem[] | null>(null)
   const [ai, setAi] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<false | number>(false)
   const [err, setErr] = useState('')
+  const [fromCam, setFromCam] = useState(false)
   const photo = useRef<HTMLInputElement>(null)
   useEffect(() => { canRecognize().then(setAi).catch(() => setAi(false)) }, [])
   useEffect(() => { if (open) { setErr(''); setBusy(false) } }, [open])
@@ -121,14 +123,23 @@ export function MenuSheet() {
     if (!xs.length) { setErr('לא מצאנו יינות בטקסט. כל יין בשורה משלו, עם המחיר בסוף השורה.'); return }
     setErr(''); setItems(xs)
   }
+  // in the Claude version Claude reads the photo; everywhere else the phone reads it itself
   const onPhoto = async (f: File | undefined) => {
     if (!f) return
-    setBusy(true); setErr('')
+    setBusy(0); setErr('')
     try {
-      const xs = fromPhoto(await readWineList(f))
-      if (!xs.length) setErr('לא הצלחנו לקרוא יינות בתמונה. אפשר לצלם שוב, קרוב וישר יותר.')
-      else setItems(xs)
-    } catch (e) { const m = aiError(e); setErr(m.startsWith('לא הצלחנו לזהות') ? 'לא הצלחנו לקרוא את הרשימה. נסו תמונה חדה וישרה יותר.' : m) } finally { setBusy(false) }
+      if (ai) {
+        try {
+          const xs = fromPhoto(await readWineList(f))
+          if (xs.length) { setFromCam(true); setItems(xs); return }
+        } catch (e) { if ((e as { code?: string })?.code === 'cancelled') return }
+      }
+      const raw = await readText(f, p => setBusy(p))
+      const xs = parseMenu(raw)
+      setText(raw.trim())
+      if (!xs.length) { setErr('לא הצלחנו לקרוא יינות בתמונה. כדאי לצלם קרוב יותר, ישר ובאור טוב, דף אחד בכל פעם. אפשר גם לתקן את הטקסט למטה.'); return }
+      setFromCam(true); setItems(xs)
+    } catch (e) { const m = aiError(e); setErr(m && !m.startsWith('לא הצלחנו לזהות') ? m : 'לא הצלחנו לקרוא את התמונה. נסו שוב, עם תמונה חדה וישרה.') } finally { setBusy(false) }
   }
   const fitTag = (j: Judged) => j.fit >= 12 ? 'בדיוק הטעם שלך' : j.fit >= 4 ? 'מתאים לטעם שלך' : j.fit <= -15 ? 'פחות הסגנון שלך' : ''
   const Line = ({ j, why }: { j: Judged; why?: 'fit' | 'fair' }) => (
@@ -154,17 +165,19 @@ export function MenuSheet() {
         {!items ? (
           <>
             <p className="mt-1 pe-12 text-sm text-mist">רשימת היינות של המסעדה: אלכס אומר מה מתאים לטעם שלך, ומה המחיר לעומת החנות.</p>
-            {ai && (
-              <>
-                <input ref={photo} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="צילום רשימת היינות" onChange={e => onPhoto(e.target.files?.[0])} />
-                <button type="button" disabled={busy} onClick={() => photo.current?.click()} className="mt-4 min-h-12 w-full rounded-full bg-gold text-sm font-medium text-obsidian disabled:opacity-60">{busy ? 'קוראים את הרשימה…' : 'צילום רשימת היינות'}</button>
-                <div className="mt-5 text-sm">או מקלידים או מדביקים</div>
-              </>
-            )}
+            <input ref={photo} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = '' }} data-menu-photo />
+            <button type="button" disabled={busy !== false} onClick={() => photo.current?.click()} onPointerDown={() => { if (!ai) warmOcr() }}
+              className="mt-4 flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-gold text-[15px] font-medium text-obsidian disabled:opacity-70">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /></svg>
+              {busy === false ? 'צילום התפריט' : busy > 0 ? `קוראים את התפריט… ${Math.round(busy * 100)}%` : 'קוראים את התפריט…'}
+            </button>
+            <p className="mt-1.5 text-xs text-mist">{ai ? 'מצלמים את דף היינות, או בוחרים תמונה מהגלריה.' : 'מצלמים את דף היינות, או בוחרים תמונה מהגלריה. התמונה נקראת בטלפון עצמו ולא נשלחת לשום מקום. בפעם הראשונה זה לוקח כמה שניות.'}</p>
+            <details className="mt-4" open={!!text}>
+              <summary className="min-h-11 cursor-pointer py-2 text-sm">{text ? 'הטקסט שנקרא (אפשר לתקן)' : 'או מקלידים או מדביקים'}</summary>
             <textarea value={text} onChange={e => setText(e.target.value)} rows={7} aria-label="רשימת היינות של המסעדה" placeholder={'יינות אדומים\nירדן קברנה סוביניון 2019 ... 320\nקסטל גראנד וין 2018  65 / 590'}
-              className="mt-3 w-full rounded-2xl border border-white/15 bg-black/20 p-3 text-base outline-none placeholder:text-mist/60 focus:border-gold/60" />
-            {!ai && <p className="mt-1.5 text-xs text-mist">טיפ: באייפון אפשר לכוון את המצלמה אל התפריט, ללחוץ על סמל הטקסט (Live Text), לסמן ולהעתיק, ולהדביק כאן.</p>}
-            <button type="button" disabled={!text.trim()} onClick={read} className="mt-3 min-h-12 w-full rounded-full border border-gold/50 text-sm text-gold-2 disabled:opacity-40">מה כדאי להזמין?</button>
+              className="mt-1 w-full rounded-2xl border border-white/15 bg-black/20 p-3 text-base outline-none placeholder:text-mist/60 focus:border-gold/60" />
+            <button type="button" disabled={!text.trim()} onClick={read} className="mt-2 min-h-12 w-full rounded-full border border-gold/50 text-sm text-gold-2 disabled:opacity-40">מה כדאי להזמין?</button>
+            </details>
           </>
         ) : (
           <>
@@ -176,7 +189,10 @@ export function MenuSheet() {
               <summary className="min-h-11 cursor-pointer py-2 text-sm">כל הרשימה</summary>
               <ul className="grid gap-1">{js.map((j, i) => <Line key={i} j={j} />)}</ul>
             </details>
-            <button type="button" onClick={() => setItems(null)} className="mt-4 min-h-11 rounded-full border border-white/15 px-5 text-sm">רשימה אחרת</button>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setItems(null); setText(''); setFromCam(false) }} className="min-h-11 rounded-full border border-white/15 px-5 text-sm">רשימה אחרת</button>
+              {fromCam && text && <button type="button" onClick={() => setItems(null)} className="min-h-11 rounded-full border border-white/15 px-5 text-sm">תיקון הטקסט שנקרא</button>}
+            </div>
           </>
         )}
         {err && <p role="alert" className="mt-3 text-sm text-[#f0a8a0]">{err}</p>}

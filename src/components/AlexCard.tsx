@@ -135,7 +135,7 @@ export function AlexCard() {
           <AlexSeal size={56} />
           <div className="min-w-0">
             <h3 className="font-display text-[28px] leading-tight">אלכס</h3>
-            <p className="mt-1 max-w-[58ch] text-[15px] leading-relaxed text-mist">הסומלייה האישי שלך. מכיר כל בקבוק בכל מקרר, יודע מה בשיאו ומה מתאים לכל מנה, ומסביר כל מונח. עונה מיד, ישר מהמכשיר.</p>
+            <p className="mt-1 max-w-[58ch] text-[15px] text-mist">מכיר כל בקבוק במקרר. אפשר לשאול כל דבר.</p>
           </div>
         </div>
         {claude && (

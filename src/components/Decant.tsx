@@ -47,7 +47,7 @@ export function DecantTimers() {
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', vis) }
   }, [l.length, say])
   return (
-    <div className="pointer-events-none fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.75rem)] right-4 z-[85] flex flex-col items-end gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] md:bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.75rem)] right-4 z-[85] flex flex-col items-end gap-2" aria-live="polite">
       <AnimatePresence>
         {l.map(t => {
           const ms = left(t), ready = t.done || ms === 0

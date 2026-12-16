@@ -15,6 +15,8 @@
 }
 
 html { background: #0d0b0e; color-scheme: dark; scroll-behavior: smooth; }
+/* phones: the tab bar sits at the bottom; nothing is scrolled to under it, and the page ends above it */
+@media (max-width: 767px) { html { scroll-padding-top: 4.5rem; scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 4.25rem); } body { padding-bottom: calc(env(safe-area-inset-bottom) + 3.5rem); } }
 body { margin: 0; font-family: var(--font-sans); color: #f5f2eb; background: #0d0b0e; overflow-x: clip; -webkit-font-smoothing: antialiased; }
 * { min-width: 0; }
 ::selection { background: #5e1224; color: #f5f2eb; }

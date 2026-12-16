@@ -1,3 +1,4 @@
+import { Lock } from './Bits'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useRef, useState } from 'react'
 import type { Bottle, Wine } from '../lib/types'
@@ -97,7 +98,7 @@ export function BottleNode({ bottle, wine, peekBelow }: { bottle: Bottle; wine: 
       >
         <span aria-hidden className="pointer-events-none absolute -bottom-[2px] left-1/2 h-[5%] w-[34%] -translate-x-1/2 rounded-[50%] bg-black/80 blur-[2px]" />
         <BottleImage wine={wine} className={`pointer-events-none relative h-full transition-opacity ${ripe && status(wine) === 'young' ? 'opacity-45' : ''}`} />
-        {bottle.hold && <span aria-hidden data-held className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 text-[10px] leading-none drop-shadow">🔒</span>}
+        {bottle.hold && <span aria-hidden data-held className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 text-[10px] leading-none drop-shadow"><Lock className="h-3 w-3 text-gold-2" /></span>}
       </button>
 
       <AnimatePresence>

@@ -72,7 +72,7 @@ export function ShoppingPanel() {
   }
 
   return (
-    <div id="shopping" className="scroll-mt-24 rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-6">
+    <div id="shopping" className="scroll-mt-24 rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-6">
       <div className="mb-4 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl">רשימת קניות</h2>
         <span className="num text-sm text-mist">{list.length ? `${list.length} יינות` : ''}</span>
@@ -137,9 +137,9 @@ export function ShoppingPanel() {
           })}
         </ul>
       ) : (
-        <p className="text-sm text-mist">הרשימה ריקה. מוסיפים יין בלחיצה על "לרשימת הקניות" בכרטיס של יין, בהמלצות של אלכס או בחיפוש. כשהמחיר של יין מהרשימה יורד, תופיע כאן התראה.</p>
+        <p className="text-sm text-mist">עוד אין כאן יינות. מוסיפים מכל כרטיס יין, ומקבלים התראה כשהמחיר יורד.</p>
       )}
-      <p className="mt-3 text-[11px] text-mist/80">המחירים מאתרי החנויות ומתעדכנים כל לילה · המחיר הזול מבין בנא משקאות, יין בעיר ומנדלסון</p>
+      <p className="mt-3 text-[11px] text-mist/80">מחירי בנא משקאות, יין בעיר ומנדלסון, מתעדכנים כל לילה</p>
     </div>
   )
 }
@@ -250,7 +250,7 @@ export function ActivityPanel() {
   const log = [...(f.log ?? [])].reverse()
   const shown = all ? log : log.slice(0, 6)
   return (
-    <div id="activity" className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/.06)] backdrop-blur-xl sm:p-6">
+    <div id="activity" className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-6">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl">מי עשה מה</h2>
         <span className="truncate text-sm text-mist">{f.share.people.join(' · ')}</span>

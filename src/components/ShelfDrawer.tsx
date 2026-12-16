@@ -1,3 +1,4 @@
+import { Lock } from './Bits'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { Bottle, CoolerModel } from '../lib/types'
@@ -151,7 +152,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
                               if (row && btn) { const r = row.getBoundingClientRect(), x = btn.getBoundingClientRect(); row.scrollBy({ left: x.left + x.width / 2 - (r.left + r.width / 2), behavior: 'smooth' }) }
                             }} />}
                           <BottleImage wine={w} className="relative h-[96%] max-w-full" />
-                          {b.hold && <span aria-hidden data-held className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-obsidian/80 px-1.5 py-0.5 text-xs">🔒</span>}
+                          {b.hold && <span aria-hidden data-held className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-obsidian/80 px-1.5 py-0.5 text-xs"><Lock className="h-3.5 w-3.5 text-gold-2" /></span>}
                         </motion.button>
                       ) : (
                         <button type="button" onClick={() => openScanner({ shelf: index, idx: j }, 'manual')} aria-label={`מקום פנוי ${j + 1}, הוספת בקבוק`}

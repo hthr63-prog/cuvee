@@ -53,7 +53,7 @@ export function SommelierPanel() {
     <AlexCard />
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
       {/* tonight */}
-      <div className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl sm:p-7">
+      <div className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
         <h3 className="font-display text-[28px] leading-tight">מה לפתוח הערב?</h3>
         <p className="mt-1 text-sm text-mist">הבחירות של אלכס מתוך המקרר</p>
         <div className="mt-4 text-sm text-mist">אווירה</div>
@@ -93,7 +93,7 @@ export function SommelierPanel() {
 
       {/* palate */}
       <div className="flex flex-col gap-6">
-        <div className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl sm:p-7">
+        <div className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
           <h3 className="font-display text-[28px] leading-tight">פרופיל החך שלך</h3>
           <p className="num mt-1 text-sm text-mist">מבוסס על {prof.count} טעימות · ממוצע {Math.round(prof.avg)}</p>
           <div className="mx-auto mt-2 h-[220px] w-[220px]"><Radar values={prof.ideal} labels={PALATE_AXES} max={5} size={220} color="#c2435f" /></div>
@@ -112,7 +112,7 @@ export function SommelierPanel() {
           )}
         </div>
 
-        <div className="rounded-[28px] border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl sm:p-7">
+        <div className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
           <h3 className="font-display text-[28px] leading-tight">לקנות בפעם הבאה</h3>
           <motion.ul className="mt-4 grid gap-2" initial="h" whileInView="v" viewport={{ once: true }} variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
             {buys.map(({ wine: w, match }) => (
@@ -120,17 +120,14 @@ export function SommelierPanel() {
                 <BottleImage wine={w} className="h-14 w-auto shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate">{w.name}</div>
-                  <div className="truncate text-xs text-mist">{w.region} · {w.varietal} · <span className="num">{ils(w.price)}</span></div>
+                  <div className="truncate text-xs text-mist">{w.varietal} · <span className="num">{ils(w.price)}</span></div>
+                  {match >= 55 && <div className="text-xs text-gold-2">{match >= 70 ? 'בדיוק הסגנון שלך' : 'קרוב לסגנון שלך'}</div>}
                 </div>
                 <WishMini wine={w} />
-                <div className="w-16 shrink-0 text-end">
-                  <div className="num text-sm text-gold-2">{match}%</div>
-                  <div className="mt-1 h-1 rounded-full bg-white/10" dir="ltr"><motion.div className="h-full rounded-full bg-gold" initial={{ width: 0 }} whileInView={{ width: `${match}%` }} viewport={{ once: true }} transition={{ type: 'spring', stiffness: 60, damping: 16 }} /></div>
-                </div>
+
               </motion.li>
             ))}
           </motion.ul>
-          <p className="mt-3 text-xs text-mist/80">ההתאמה מחושבת לפי גוף, טאנינים, חמיצות, מתיקות ועץ ביינות שדירגת גבוה.</p>
           <div className="mt-3"><MagneticButton variant="ghost" onClick={() => document.getElementById('journal')?.scrollIntoView({ behavior: 'smooth' })}>לדרג עוד יינות</MagneticButton></div>
         </div>
       </div>

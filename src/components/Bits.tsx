@@ -93,7 +93,7 @@ export function Bursts() {
 export function Toast() {
   const { toast, undo, say } = useUi()
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[90] flex justify-center px-4" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-[90] flex justify-center px-4 md:bottom-6" aria-live="polite">
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -156,4 +156,9 @@ export function DrinkingWindow({ wine }: { wine: Wine }) {
       </div>
     </div>
   )
+}
+
+/** A small padlock, for a bottle saved for an occasion. */
+export function Lock({ className = 'h-4 w-4' }: { className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
 }

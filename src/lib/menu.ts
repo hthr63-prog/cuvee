@@ -5,6 +5,9 @@
  */
 import type { Prefs, Wine, WineType } from './types'
 import { plan } from './importer'
+import { ALL_WINES, type CatalogWine, type Winery } from '../data/catalog'
+import { listWine } from './compose'
+import { norm } from './sommelier/text'
 import { tasteFit } from './sommelier/engine'
 import { YEAR } from './logic'
 import type { ListedWine } from './ai'
@@ -26,7 +29,8 @@ export function parseMenu(text: string): MenuItem[] {
     const line = raw.replace(/[•·|]+|\.{2,}|_{2,}|…+/g, ' ').replace(/\s+/g, ' ').trim()
     if (!line || !/[A-Za-zא-ת]{2}/.test(line)) continue
     const years = [...line.matchAll(/\b(19[5-9]\d|20[0-4]\d)\b/g)].map(m => +m[1]).filter(y => y <= YEAR + 1)
-    let rest = line
+    // "019" is a year the camera half read, never a price
+    let rest = line.replace(/\b0\d{2}\b/g, ' ')
     for (const y of years) rest = rest.replace(String(y), ' ')
     const prices = [...rest.matchAll(/(?:₪\s*)?(\d{2,5}(?:\.\d{1,2})?)\s*(?:₪|ש"ח|ש״ח|nis)?/gi)].map(m => +m[1]).filter(p => p >= 15 && p <= 20000)
     const name = rest.replace(/(?:₪\s*)?\d{2,5}(?:\.\d{1,2})?\s*(?:₪|ש"ח|ש״ח|nis)?/gi, ' ').replace(/[/\\\-–—.:,]+\s*$/, '').replace(/^\s*[/\\\-–—.:,]+/, '').replace(/\s+/g, ' ').trim()
@@ -46,10 +50,70 @@ export function parseMenu(text: string): MenuItem[] {
 
 export const fromPhoto = (xs: ListedWine[]): MenuItem[] => xs.map(x => ({ ...x }))
 
+/* ── a name the camera half read ─────────────────────────────────── */
+
+function edits(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]
+    let low = i
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); low = Math.min(low, cur[j]) }
+    if (low > max) return max + 1
+    prev = cur
+  }
+  return prev[b.length]
+}
+let WORDS: { w: Winery; x: CatalogWine; he: string[]; en: string[]; all: string[] }[] | null = null
+let COMMON: Set<string> | null = null
+const split = (t: string) => norm(t).split(' ').filter(x => x.length > 1)
+const words = () => {
+  if (WORDS) return WORDS
+  WORDS = ALL_WINES.map(({ w, x }) => { const he = split(x.name), en = split(x.en ?? ''); return { w, x, he, en, all: [...he, ...en, ...split(w.name + ' ' + (w.en ?? ''))] } })
+  // words that many wineries use (grapes, colours, "reserve") say little about which wine it is
+  const by = new Map<string, Set<string>>()
+  for (const e of WORDS) for (const t of e.all) (by.get(t) ?? by.set(t, new Set()).get(t)!).add(e.w.name)
+  COMMON = new Set([...by].filter(([, n]) => n.size > 5).map(([t]) => t))
+  return WORDS
+}
+const near = (q: string, t: string) => q === t || (q.length >= 4 && edits(q, t, q.length >= 7 ? 2 : 1) <= (q.length >= 7 ? 2 : 1))
+
+/**
+ * "ירדן קבדנה סוביניון", "רקנאטי Tom קריניאן": nearly all the words, each at most a letter or
+ * two off, are a catalogue wine's name and winery; at least two are in its name, and one of
+ * them is not a word every other wine has (a grape alone is not a wine).
+ */
+export function guessWine(name: string, type?: WineType): { w: Winery; x: CatalogWine } | null {
+  const he = /[א-ת]/.test(name)
+  const q = split(name).filter(t => !/\d/.test(t) && !(he && /^[a-z]{1,3}$/.test(t)))
+  if (q.length < 2) return null
+  const ws = words()
+  // query words that are, give or take a letter, words many wineries share
+  const usual = new Set(q.filter(t => [...COMMON!].some(c => near(t, c))))
+  let best: { w: Winery; x: CatalogWine; v: number } | null = null
+  for (const e of ws) {
+    if (type && e.x.type !== type) continue
+    const hits = q.filter(t => e.all.some(a => near(t, a)))
+    if (hits.length / q.length < 0.75) continue
+    // something that names this wine, not only its grape or colour
+    if (!hits.some(t => !usual.has(t))) continue
+    const cover = (ns: string[]) => ns.length ? ns.filter(a => q.some(t => near(t, a))).length : 0
+    const inName = Math.max(cover(e.he), cover(e.en))
+    if (inName < Math.min(2, Math.max(e.he.length, e.en.length))) continue
+    const v = hits.length / q.length + Math.max(e.he.length ? cover(e.he) / e.he.length : 0, e.en.length ? cover(e.en) / e.en.length : 0) + (e.x.shops ? 0.05 : 0)
+    if (!best || v > best.v) best = { w: e.w, x: e.x, v }
+  }
+  return best
+}
+
 /** Each wine on the list: known or not, the store's price, how many times that the restaurant asks, and the fit. */
 export function judge(items: MenuItem[], prefs: Prefs = {}): Judged[] {
   return items.map(item => {
     const p = plan([{ name: item.name, winery: item.winery, vintage: item.vintage, qty: 1, price: 0, type: item.type, varietal: '' }])[0]
+    if (!p.found) {
+      const g = guessWine(item.name, item.type)
+      if (g) { p.wine = listWine(g.w, g.x, item.vintage ?? g.x.vintage ?? (g.x.type === 'red' ? YEAR - 3 : YEAR - 1)); p.found = true }
+    }
     // the store's shelf when a store has it, else the catalogue's usual price
     const shelf = p.found && p.wine.market && !p.wine.market.estimate ? p.wine.market.price : null
     const store = shelf ?? (p.found && p.wine.price ? p.wine.price : null)

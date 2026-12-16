@@ -10,7 +10,6 @@ import { TYPE_LABEL, fmt } from '../lib/logic'
 import { allWines, useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { BottleImage } from './BottleImage'
-import { Radar } from './Bits'
 import { MagneticButton } from './MagneticButton'
 import { Sheet } from './Sheet'
 import { AXES, TastingForm } from './TastingForm'
@@ -129,12 +128,9 @@ export function TastingJournal() {
                     </div>
                     <ScoreRing score={t.score} />
                   </div>
-                  <div className="mt-2 flex items-center gap-3">
-                    <div className="h-[74px] w-[74px] shrink-0" aria-hidden="true"><Radar values={AXES.map(a => t[a.k])} size={74} compact /></div>
-                    <dl className="grid flex-1 grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
-                      {AXES.map(a => <div key={a.k} className="flex max-w-[10.5rem] items-baseline justify-between gap-3"><dt className="text-mist">{a.label}</dt><dd className="num w-4 text-center font-medium text-alabaster">{t[a.k]}</dd></div>)}
-                    </dl>
-                  </div>
+                  <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {AXES.map(a => <div key={a.k} className="flex items-baseline gap-1"><dt className="text-mist">{a.label}</dt><dd className="num font-medium text-alabaster">{t[a.k]}</dd></div>)}
+                  </dl>
                   {t.notes && <p className="mt-2 text-sm leading-relaxed text-alabaster/80">{t.notes}</p>}
                 </div>
               </motion.li>
