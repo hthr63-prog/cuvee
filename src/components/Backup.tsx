@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { useCellar } from '../lib/store'
 import { backupText, readBackup, saveFile, stamp, workbook } from '../lib/backup'
 import type { Saved } from '../lib/types'
+import { backupAgo, lastBackup, markBackup } from '../lib/nag'
+import { useUi } from '../lib/ui'
 
 /** Backup to a file, restore from one, and the cellar as an Excel workbook. */
 export function Backup() {
@@ -9,6 +11,8 @@ export function Backup() {
   const [msg, setMsg] = useState('')
   const [pending, setPending] = useState<Saved | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const [last, setLast] = useState(lastBackup)
+  const { setTool } = useUi()
 
   const saved = (): Saved => { const { modelId: _m, bottles: _b, zoneTemps: _z, model: _x, ...rest } = s; void [_m, _b, _z, _x]; return rest }
 
@@ -18,6 +22,7 @@ export function Backup() {
   }
   const backup = async () => {
     const r = await saveFile(new Blob([backupText(saved())], { type: 'application/json' }), `cellar-backup-${stamp()}.json`)
+    if (r !== 'cancel') { markBackup(); setLast(lastBackup()) }
     setMsg(r === 'cancel' ? '' : 'הגיבוי נשמר. כדאי לשמור אותו ב־iCloud Drive או במייל.')
   }
   const pick = async (f: File) => {
@@ -29,11 +34,13 @@ export function Backup() {
 
   return (
     <div className="mt-6">
-      <h3 className="mb-2 text-lg font-medium">גיבוי וייצוא</h3>
+      <h3 className="mb-1 text-lg font-medium">גיבוי וייצוא</h3>
+      <p className="mb-2 text-sm text-mist" data-last-backup>{last ? <>הגיבוי האחרון: {backupAgo(last)}</> : 'עוד לא נשמר גיבוי במכשיר הזה'}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={excel} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">ייצוא לאקסל</button>
         <button type="button" onClick={backup} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">גיבוי לקובץ</button>
         <button type="button" onClick={() => input.current?.click()} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">שחזור מגיבוי</button>
+        <button type="button" onClick={() => setTool('import')} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">ייבוא מאקסל</button>
         <input ref={input} type="file" accept=".json,application/json" className="hidden" aria-label="קובץ גיבוי" onChange={e => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = '' }} />
       </div>
       {pending && (

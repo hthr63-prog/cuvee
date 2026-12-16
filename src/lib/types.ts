@@ -66,6 +66,8 @@ export interface Bottle {
   /** the owner's own note on this bottle ("a present from dad"), and a day to open it on */
   note?: string
   on?: string
+  /** saved for an occasion: nobody should open it without asking (in a shared fridge, everyone sees who) */
+  hold?: { why: string; by?: string }
 }
 
 export interface Shelf {

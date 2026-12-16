@@ -25,6 +25,7 @@ type Action =
   | { t: 'wish-remove'; id: string }
   | { t: 'seen'; keys: string[] }
   | { t: 'bottle-note'; uid: string; note: string; on: string }
+  | { t: 'bottle-hold'; uid: string; hold: { why: string; by?: string } | null }
   | { t: 'arrange'; slots: Record<string, Slot | null> }
   | { t: 'restore'; fridgeId: string; bottles: Bottle[]; since: number }
   | { t: 'prefs'; prefs: Prefs }
@@ -174,6 +175,13 @@ function reduce(s: Saved, a: Action): Saved {
           const { note: _n, on: _o, ...rest } = b
           return { ...rest, ...(a.note.trim() ? { note: a.note.trim() } : {}), ...(a.on ? { on: a.on } : {}) }
         }) } : f)) }
+    case 'bottle-hold':
+      return { ...s, fridges: s.fridges.map(f => (f.bottles.some(b => b.uid === a.uid)
+        ? { ...f, bottles: f.bottles.map(b => {
+          if (b.uid !== a.uid) return b
+          const { hold: _h, ...rest } = b
+          return a.hold ? { ...rest, hold: { why: a.hold.why.trim().slice(0, 80), ...(a.hold.by ? { by: a.hold.by } : {}) } } : rest
+        }) } : f)) }
     case 'arrange':
       // "sort my fridge": every bottle to its new place at once (and back, to undo)
       return onActive(s, f => fit({ ...f, bottles: f.bottles.map(b => (b.uid in a.slots ? { ...b, slot: a.slots[b.uid] } : b)) }, s))
@@ -320,6 +328,7 @@ export function CellarProvider({ me, ls, adopt, children }: { me: Me; ls: string
   // what someone does to bottles carries their name, for the shared fridges' activity
   const act = useMemo(() => (a: Action) => {
     if (a.t === 'add' || a.t === 'add-many' || a.t === 'remove' || a.t === 'taste' || a.t === 'to-fridge') a = { ...a, by: a.by ?? me.name }
+    if (a.t === 'bottle-hold' && a.hold && !a.hold.by) a = { ...a, hold: { ...a.hold, by: me.name } }
     if (a.t.startsWith('share-')) latest.current = reducer(latest.current, a)
     dispatch(a)
   }, [me.name])

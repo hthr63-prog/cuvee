@@ -11,9 +11,9 @@ import { CoolerTwin, tempColor } from './components/CoolerTwin'
 import { MagneticButton } from './components/MagneticButton'
 import { HeroStage } from './components/HeroStage'
 import { JoinInvite } from './components/ShareFridge'
-import { ActivityPanel, AlertPill, ShoppingPanel } from './components/Shopping'
+import { ActivityPanel, AlertPill, BackupPill, ShoppingPanel } from './components/Shopping'
 import { DecantTimers } from './components/Decant'
-import { ArrangeSheet, FindBottle, GiftFinder, InventoryCount, PrintMap, VerticalPanel, VerticalSheet } from './components/Tools'
+import { ArrangeSheet, CompareSheet, FindBottle, GiftFinder, InventoryCount, PrintMap, VerticalPanel, VerticalSheet } from './components/Tools'
 import { ago } from './components/Shopping'
 import { localDay } from './lib/shop'
 import { ShelfDrawer, type Rect } from './components/ShelfDrawer'
@@ -43,6 +43,8 @@ const CoolerSettingsSheet = lazy(() => parts.settings().then(m => ({ default: m.
 const SommelierPanel = lazy(() => parts.alex().then(m => ({ default: m.SommelierPanel })))
 const TastingJournal = lazy(() => parts.journal().then(m => ({ default: m.TastingJournal })))
 const TasteQuiz = lazy(() => parts.quiz().then(m => ({ default: m.TasteQuiz })))
+const ImportSheet = lazy(() => import('./components/Bring').then(m => ({ default: m.ImportSheet })))
+const MenuSheet = lazy(() => import('./components/Bring').then(m => ({ default: m.MenuSheet })))
 const Onboarding = lazy(() => parts.onboarding().then(m => ({ default: m.Onboarding })))
 /** Fetch the rest in the quiet moment after the first screen. */
 function usePrefetch() {
@@ -461,6 +463,9 @@ function CellarDetails() {
               ['סדר לי', 'M4 7h10M4 12h7M4 17h4M17 4v16M14 17l3 3 3-3', () => setTool('arrange')],
               [ripe ? 'מוכן לשתייה ✓' : 'מוכן לשתייה', 'M7 3h10l-1 7a4 4 0 0 1-8 0L7 3zM12 14v6M8 21h8', () => { setRipe(!ripe); if (!ripe) document.getElementById('cellar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }],
               ['מפה להדפסה', 'M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z', () => setTool('print')],
+              ['השוואה', 'M4 5h6v14H4zM14 5h6v14h-6z', () => setTool('compare')],
+              ['ייבוא מאקסל', 'M4 4h16v16H4zM4 10h16M10 4v16M12 13l3 3m0-3l-3 3', () => setTool('import')],
+              ['במסעדה', 'M6 3v8a2 2 0 0 0 2 2v8M10 3v8M8 3v5M16 21V3c2 1 3 4 3 7h-3', () => setTool('menu')],
             ] as [string, string, () => void][]).map(([l, d, f]) => (
               <button key={l} type="button" onClick={f} aria-pressed={l.startsWith('מוכן') ? ripe : undefined} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.02] px-1 text-[13px] transition hover:border-gold/50 hover:text-gold-2">
                 <svg viewBox="0 0 24 24" className="h-5 w-5 text-gold-2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -539,14 +544,16 @@ export default function App() {
 
 /** The sheets: each one's code comes the first time it opens (or earlier, from the prefetch). */
 function Sheets() {
-  const { scanner, selected, peek, rating, settings } = useUi()
+  const { scanner, selected, peek, rating, settings, tool } = useUi()
   usePrefetch()
   const scan = useEver(scanner.open), story = useEver(!!(selected || peek || rating)), set = useEver(!!settings)
+  const bring = useEver(tool === 'import' || tool === 'menu')
   return (
     <Suspense fallback={null}>
       {scan && <LabelScannerModal />}
       {story && <WineStory />}
       {set && <CoolerSettingsSheet />}
+      {bring && <><ImportSheet /><MenuSheet /></>}
     </Suspense>
   )
 }
@@ -577,8 +584,9 @@ function Cellar() {
         {s.fridges.length > 0 && <Sheets />}
         <JoinInvite />
         {s.fridges.length > 0 && <AlertPill />}
+        {s.fridges.length > 0 && <BackupPill />}
         <DecantTimers />
-        {s.fridges.length > 0 && <><FindBottle /><InventoryCount /><ArrangeSheet /><PrintMap /><VerticalSheet /></>}
+        {s.fridges.length > 0 && <><FindBottle /><InventoryCount /><ArrangeSheet /><PrintMap /><VerticalSheet /><CompareSheet /></>}
         <Suspense fallback={null}><TasteQuiz /></Suspense>
         {s.fridges.length > 0 && <WineGauge />}
         <Bursts />

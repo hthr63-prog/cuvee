@@ -131,6 +131,26 @@ export async function recognizeMany(image: Blob, signal?: AbortSignal): Promise<
   }
 }
 
+const LIST = `You are reading ONE photo of a restaurant's wine list (a menu page). List every wine on it, in order.
+Reply with ONLY one JSON object, no other text:
+{"wines": [ {"name": "the wine as written (keep the original language)", "winery": "winery if written, else empty",
+  "vintage": number or null, "type": "red|white|rose|sparkling|dessert" (from the section or the wine),
+  "bottle": price of a bottle as a number or null, "glass": price of a glass as a number or null } ]}
+At most 60 entries. Prices are numbers only, no currency.`
+
+export interface ListedWine { name: string; winery: string; vintage: number | null; type?: WineType; bottle: number | null; glass: number | null }
+/** A photo of a restaurant's wine list: every wine on it, with its prices. */
+export async function readWineList(image: Blob, signal?: AbortSignal): Promise<ListedWine[]> {
+  const s = await getSample()
+  if (!s) throw { code: 'not_granted' }
+  const r = await s.json<Record<string, unknown>>(LIST, { images: [image], signal })
+  const list = Array.isArray(r?.wines) ? (r.wines as Record<string, unknown>[]).filter(x => x && typeof x === 'object' && typeof x.name === 'string').slice(0, 60) : []
+  const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x > 0 && x < 100000 ? x : null }
+  const TYPES: WineType[] = ['red', 'white', 'rose', 'sparkling', 'dessert']
+  return list.map(x => ({ name: String(x.name).slice(0, 100), winery: typeof x.winery === 'string' ? x.winery.slice(0, 60) : '', vintage: n(x.vintage) && n(x.vintage)! > 1900 && n(x.vintage)! <= YEAR + 1 ? n(x.vintage) : null,
+    type: TYPES.includes(x.type as WineType) ? x.type as WineType : undefined, bottle: n(x.bottle), glass: n(x.glass) }))
+}
+
 /** Whether this view can ask Claude at all (text). */
 export async function canAsk(): Promise<boolean> {
   return !!(await getSample())

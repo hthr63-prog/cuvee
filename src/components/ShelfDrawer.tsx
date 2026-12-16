@@ -138,7 +138,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
                       {b && w ? (
                         <motion.button type="button" onClick={() => select(b.uid)} whileHover={{ y: -8 }} whileTap={{ scale: 0.97 }}
                           transition={{ type: 'spring', stiffness: 400, damping: 22 }}
-                          className="relative flex h-full w-full items-end justify-center" aria-label={`${w.name} ${w.vintage}, ${st!.label}`}>
+                          className="relative flex h-full w-full items-end justify-center" aria-label={`${w.name} ${w.vintage}, ${st!.label}${b.hold ? ', שמור' : ''}`}>
                           <span aria-hidden className="absolute -bottom-[1%] left-1/2 h-[4%] w-[46%] -translate-x-1/2 rounded-[50%] bg-black/80 blur-[3px]" />
                           {ripe && st && <span aria-hidden className="pointer-events-none absolute inset-x-[4%] bottom-0 top-[8%] rounded-full" style={{ background: `radial-gradient(50% 50% at 50% 60%, ${st.color}99, transparent 72%)` }} />}
                           {/* "where is the bottle?": the one that was looked for glows */}
@@ -151,6 +151,7 @@ function Tray({ model, index, area, from, onClose, onNav }: {
                               if (row && btn) { const r = row.getBoundingClientRect(), x = btn.getBoundingClientRect(); row.scrollBy({ left: x.left + x.width / 2 - (r.left + r.width / 2), behavior: 'smooth' }) }
                             }} />}
                           <BottleImage wine={w} className="relative h-[96%] max-w-full" />
+                          {b.hold && <span aria-hidden data-held className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-obsidian/80 px-1.5 py-0.5 text-xs">🔒</span>}
                         </motion.button>
                       ) : (
                         <button type="button" onClick={() => openScanner({ shelf: index, idx: j }, 'manual')} aria-label={`מקום פנוי ${j + 1}, הוספת בקבוק`}

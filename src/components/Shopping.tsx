@@ -4,6 +4,7 @@ import type { Activity, Wine } from '../lib/types'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ils } from '../lib/logic'
+import { backupAgo, backupDue, lastBackup, markBackup, snoozeBackup } from '../lib/nag'
 import { alertLine, alerts, drops, offers, safeUrl, sameWine, wish } from '../lib/shop'
 import { BottleImage } from './BottleImage'
 
@@ -93,6 +94,7 @@ export function ShoppingPanel() {
                 </div>
                 <div className="flex gap-1.5 ps-1 pt-1">
                   <button type="button" onClick={() => { dispatch({ t: 'wish-add', wish: wish(w, 'again') }); say(`${w.name} ברשימת הקניות`) }} className="min-h-9 rounded-full bg-gold px-3 text-xs font-medium text-obsidian">לרשימה</button>
+                  <button type="button" onClick={() => { setPeek(w); setTimeout(() => document.getElementById('similar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 1300) }} className="min-h-9 rounded-full border border-gold/40 px-3 text-xs text-gold-2">משהו דומה</button>
                   <button type="button" onClick={() => dispatch({ t: 'seen', keys: ['again:' + w.id] })} className="min-h-9 rounded-full border border-white/15 px-3 text-xs text-mist" aria-label={`לא עכשיו: ${w.name}`}>לא עכשיו</button>
                 </div>
               </li>
@@ -139,6 +141,46 @@ export function ShoppingPanel() {
       )}
       <p className="mt-3 text-[11px] text-mist/80">המחירים מאתרי החנויות ומתעדכנים כל לילה · המחיר הזול מבין בנא משקאות, יין בעיר ומנדלסון</p>
     </div>
+  )
+}
+
+/** About once a month: a reminder to save a backup, with the button right there. */
+export function BackupPill() {
+  const { s, wine } = useCellar()
+  const ui = useUi()
+  const busy = !!(ui.selected || ui.peek || ui.scanner.open || ui.settings || ui.rating || ui.quiz || ui.tool)
+  const n = s.fridges.reduce((a, f) => a + f.bottles.length, 0)
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    // the day's other news goes first; this waits for the next opening
+    let seen = ''
+    try { seen = localStorage.getItem('cuvee-alert-day') ?? '' } catch { /* private mode */ }
+    const blocked = !!alertLine(alerts(s, wine)) && seen !== new Date().toISOString().slice(0, 10)
+    if (blocked || !backupDue(n)) return
+    const t = setTimeout(() => setShow(true), 2600)
+    return () => clearTimeout(t)
+    // only on opening
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const last = lastBackup()
+  const save = async () => {
+    const { backupText, saveFile, stamp } = await import('../lib/backup')
+    const { modelId: _m, bottles: _b, zoneTemps: _z, model: _x, ...rest } = s; void [_m, _b, _z, _x]
+    const r = await saveFile(new Blob([backupText(rest)], { type: 'application/json' }), `cellar-backup-${stamp()}.json`)
+    if (r !== 'cancel') { markBackup(); setShow(false); ui.say('הגיבוי נשמר. כדאי לשמור אותו ב־iCloud Drive או במייל.') }
+  }
+  return (
+    <AnimatePresence>
+      {show && !busy && (
+        <motion.div role="status" aria-label="תזכורת גיבוי" initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+          className="fixed inset-x-3 top-[4.5rem] z-[45] mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-gold/30 bg-obsidian/90 p-3 shadow-[0_20px_60px_-20px_rgb(0_0_0/.9)] backdrop-blur-xl">
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold-2">⤓</span>
+          <p className="min-w-0 flex-1 text-sm leading-snug">{last ? `הגיבוי האחרון של המרתף ${backupAgo(last)}.` : `${n} בקבוקים במרתף, ועוד אין גיבוי.`} כדאי לשמור קובץ גיבוי.</p>
+          <button type="button" onClick={save} className="min-h-10 shrink-0 rounded-full bg-gold px-3 text-sm font-medium text-obsidian">לגבות</button>
+          <button type="button" onClick={() => { snoozeBackup(); setShow(false) }} aria-label="לא עכשיו" className="flex h-10 w-8 shrink-0 items-center justify-center text-lg text-mist">×</button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 

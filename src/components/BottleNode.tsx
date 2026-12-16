@@ -91,12 +91,13 @@ export function BottleNode({ bottle, wine, peekBelow }: { bottle: Bottle; wine: 
       <button
         type="button"
         className="relative block h-full cursor-grab active:cursor-grabbing"
-        aria-label={`${wine.name} ${wine.vintage}, ${st.label}`}
+        aria-label={`${wine.name} ${wine.vintage}, ${st.label}${bottle.hold ? ', שמור' : ''}`}
         onClick={() => { if (Date.now() - dragged.current > 250) select(bottle.uid) }}
         onFocus={() => setHover(true)} onBlur={() => setHover(false)}
       >
         <span aria-hidden className="pointer-events-none absolute -bottom-[2px] left-1/2 h-[5%] w-[34%] -translate-x-1/2 rounded-[50%] bg-black/80 blur-[2px]" />
         <BottleImage wine={wine} className={`pointer-events-none relative h-full transition-opacity ${ripe && status(wine) === 'young' ? 'opacity-45' : ''}`} />
+        {bottle.hold && <span aria-hidden data-held className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 text-[10px] leading-none drop-shadow">🔒</span>}
       </button>
 
       <AnimatePresence>

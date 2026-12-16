@@ -21,7 +21,7 @@ export const BUDGETS: { label: string; lo: number; hi: number }[] = [
   { label: '₪350 ומעלה', lo: 350, hi: 1500 },
 ]
 
-const cheapest = (x: CatalogWine): { o: Offer; n: number } | null => {
+export const cheapest = (x: CatalogWine): { o: Offer; n: number } | null => {
   const all = SHOP_KEYS.filter(s => x.shops?.[s]).map(s => ({ store: SHOP_NAMES[s], price: x.shops![s]![1], url: shopUrl(s, x.shops![s]![0]) })).sort((a, b) => a.price - b.price)
   return all.length ? { o: all[0], n: all.length } : null
 }

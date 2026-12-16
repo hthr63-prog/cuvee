@@ -30,7 +30,7 @@ export function payload(f: Fridge, s: Pick<Saved, 'customWines' | 'customModels'
     .map(w => JSON.parse(JSON.stringify(w)) as Wine).sort((a, b) => (a.id < b.id ? -1 : 1))
   return {
     name: f.name, modelId: f.modelId, temps: f.temps, shelves: f.shelves ?? null,
-    bottles: f.bottles.map(b => ({ uid: b.uid, wineId: b.wineId, slot: b.slot ? { shelf: b.slot.shelf, idx: b.slot.idx } : null, addedAt: b.addedAt, ...(b.note ? { note: b.note } : {}), ...(b.on ? { on: b.on } : {}) })),
+    bottles: f.bottles.map(b => ({ uid: b.uid, wineId: b.wineId, slot: b.slot ? { shelf: b.slot.shelf, idx: b.slot.idx } : null, addedAt: b.addedAt, ...(b.note ? { note: b.note } : {}), ...(b.on ? { on: b.on } : {}), ...(b.hold ? { hold: { why: String(b.hold.why ?? '').slice(0, 80), ...(b.hold.by ? { by: String(b.hold.by).slice(0, 40) } : {}) } } : {}) })),
     wines, models: s.customModels.filter(m => m.id === f.modelId),
     log: f.log ?? [],
   }
@@ -58,6 +58,11 @@ export function merge(base: Payload, local: Payload, remote: Payload): Payload {
     if ((was.note !== b.note || was.on !== b.on) && out.has(u)) {
       const { note: _n, on: _o, ...rest } = out.get(u)!
       out.set(u, { ...rest, ...(b.note ? { note: b.note } : {}), ...(b.on ? { on: b.on } : {}) })
+    }
+    // saved for an occasion, or no longer
+    if (JSON.stringify(was.hold ?? null) !== JSON.stringify(b.hold ?? null) && out.has(u)) {
+      const { hold: _h, ...rest } = out.get(u)!
+      out.set(u, { ...rest, ...(b.hold ? { hold: b.hold } : {}) })
     }
   }
   const order = [...[...out.values()].filter(b => mine.has(b.uid)), ...[...out.values()].filter(b => !mine.has(b.uid))]
@@ -88,9 +93,16 @@ export function mergeLog(a: Activity[] = [], b: Activity[] = []): Activity[] {
 }
 
 /** The fridge as the shared copy says, keeping this copy's id. */
+/** A "saved for…" mark from another phone: plain short text, or nothing. */
+const cleanHold = (h: unknown): Bottle['hold'] => {
+  if (!h || typeof h !== 'object') return undefined
+  const x = h as { why?: unknown; by?: unknown }
+  return { why: typeof x.why === 'string' ? x.why.slice(0, 80) : '', ...(typeof x.by === 'string' && x.by ? { by: x.by.slice(0, 40) } : {}) }
+}
+
 export function apply(f: Fridge, p: Payload, share: FridgeShare): Fridge {
   const known = p.modelId && (p.models.some(m => m.id === p.modelId) || coolerById(p.modelId).id === p.modelId)
-  return { ...f, name: p.name, modelId: known ? p.modelId : f.modelId, temps: p.temps, shelves: p.shelves ?? undefined, bottles: p.bottles, share, log: p.log ?? [] }
+  return { ...f, name: p.name, modelId: known ? p.modelId : f.modelId, temps: p.temps, shelves: p.shelves ?? undefined, bottles: p.bottles.map(b => { const { hold, ...rest } = b; const h = cleanHold(hold); return h ? { ...rest, hold: h } : rest }), share, log: p.log ?? [] }
 }
 
 type Loaded = { p: Payload; share: FridgeShare }

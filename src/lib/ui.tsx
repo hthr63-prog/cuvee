@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Slot, Wine } from './types'
 
-export type Tool = 'count' | 'find' | 'arrange' | 'print' | 'vertical'
+export type Tool = 'count' | 'find' | 'arrange' | 'print' | 'vertical' | 'compare' | 'import' | 'menu'
 export interface Burst { id: number; x: number; y: number }
 
 interface Ui {
@@ -43,6 +43,9 @@ interface Ui {
   /** which wine the vertical tasting is of */
   vertical: string | null
   setVertical: (k: string | null) => void
+  /** wines put side by side (up to three) */
+  compare: Wine[]
+  setCompare: (w: Wine[]) => void
 }
 
 const C = createContext<Ui | null>(null)
@@ -61,6 +64,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [quiz, setQuiz] = useState(false)
   const [tool, setTool] = useState<Ui['tool']>(null)
   const [vertical, setVertical] = useState<string | null>(null)
+  const [compare, setCompare] = useState<Wine[]>([])
 
   const burst = useCallback((x: number, y: number) => {
     const id = Date.now() + Math.random()
@@ -93,11 +97,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
     openScanner: (slot = null, tab = 'scan') => setScanner({ open: true, slot, tab }),
     closeScanner: () => setScanner(s => ({ ...s, open: false })),
     picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say, undo: undo?.f ?? null, ripe, setRipe,
-    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, tool, setTool, vertical, setVertical,
-  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, tool, undo, ripe, vertical])
+    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, tool, setTool, vertical, setVertical, compare, setCompare,
+  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, tool, undo, ripe, vertical, compare])
 
   // tests on the dev server open a bottle directly (left out of the real build)
-  if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select, setTool: v.setTool, setShelf: v.setShelf }
+  if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select, setTool: v.setTool, setShelf: v.setShelf, setCompare: v.setCompare, setPeek: v.setPeek }
   return <C.Provider value={v}>{children}</C.Provider>
 }
 

@@ -1,6 +1,7 @@
 import { safeUrl } from '../lib/shop'
+import { similar } from '../lib/similar'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Bottle, Wine, WineType } from '../lib/types'
 import { MEALS, STATUS, TYPE_LABEL, YEAR, bestZone, freeSlot, ils, key, occupancy, status } from '../lib/logic'
 import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
@@ -102,6 +103,85 @@ function BottleNote({ b, accent }: { b: Bottle; accent: string }) {
   )
 }
 
+/** Saved for an occasion: nobody opens it without asking. In a shared fridge everyone sees who saved it. */
+function BottleHold({ b, accent }: { b: Bottle; accent: string }) {
+  const { dispatch } = useCellar()
+  const { say } = useUi()
+  const [edit, setEdit] = useState(false)
+  const [why, setWhy] = useState(b.hold?.why ?? '')
+  const line = { borderColor: 'rgb(36 23 19 / .25)' }
+  const save = () => { dispatch({ t: 'bottle-hold', uid: b.uid, hold: { why } }); setEdit(false); say('הבקבוק סומן כשמור') }
+  const free = () => { dispatch({ t: 'bottle-hold', uid: b.uid, hold: null }); setWhy(''); setEdit(false); say('הבקבוק כבר לא שמור') }
+  if (edit) return (
+    <div className="mt-6 rounded-2xl border p-4" style={line} data-hold>
+      <div className="mb-2 text-sm font-semibold" style={{ color: accent }}>בקבוק שמור</div>
+      <p className="mb-2 text-sm opacity-75">מי שינסה לפתוח או להוציא אותו יקבל אזהרה. במקרר משותף כולם רואים שהוא שמור.</p>
+      <input value={why} onChange={e => setWhy(e.target.value)} maxLength={80} placeholder="למה? למשל: ליום הנישואין" aria-label="למה הבקבוק שמור"
+        className="min-h-11 w-full rounded-xl border bg-white/50 px-3 text-base outline-none" style={line} />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={save} className="min-h-11 rounded-full px-5 text-[15px] font-semibold text-white" style={{ background: accent }}>{b.hold ? 'שמירה' : 'לשמור את הבקבוק'}</button>
+        {b.hold && <button type="button" onClick={free} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}>כבר לא שמור</button>}
+        <button type="button" onClick={() => { setWhy(b.hold?.why ?? ''); setEdit(false) }} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}>ביטול</button>
+      </div>
+    </div>
+  )
+  return b.hold ? (
+    <button type="button" onClick={() => setEdit(true)} data-hold className="mt-6 flex w-full items-start gap-3 rounded-2xl border px-4 py-3 text-start" style={{ borderColor: accent, background: 'rgb(122 20 38 / .05)' }}>
+      <span aria-hidden className="text-xl leading-none">🔒</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">שמור{b.hold.why ? `: ${b.hold.why}` : ''}</span>
+        <span className="block text-sm opacity-70">{b.hold.by ? `${b.hold.by} סימן שלא פותחים בלי לשאול` : 'לא פותחים בלי לשאול'} · לחיצה לעריכה</span>
+      </span>
+    </button>
+  ) : (
+    <div className="mt-4" data-hold>
+      <button type="button" onClick={() => setEdit(true)} className="min-h-11 rounded-full border px-5 text-[15px]" style={line}>🔒 לשמור לאירוע</button>
+    </div>
+  )
+}
+
+/** Wines in the same style on the stores' shelves: a new choice, near the same price. */
+function SimilarWines({ w, accent }: { w: Wine; accent: string }) {
+  const { setPeek } = useUi()
+  const list = useMemo(() => similar(w), [w])
+  if (!list.length) return null
+  return (
+    <div id="similar" className="mt-10" data-similar>
+      <div className="mb-1 text-sm font-semibold" style={{ color: accent }}>יינות דומים בחנויות</div>
+      <p className="mb-3 text-sm opacity-70">באותו סגנון ובמחיר דומה, מיקבים אחרים</p>
+      <ul className="grid gap-1.5">
+        {list.map(x => (
+          <li key={x.wine.id} className="flex items-center gap-2 rounded-2xl border p-1.5" style={{ borderColor: 'rgb(36 23 19 / .15)' }}>
+            <button type="button" onClick={() => setPeek(x.wine)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-start hover:bg-black/[0.03]">
+              <BottleImage wine={x.wine} className="h-14 w-auto shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">{x.wine.name}</span>
+                <span className="block text-xs leading-snug opacity-70">{x.why.map((p, i) => <span key={i}>{i > 0 && ' · '}<span>{p}</span></span>)}</span>
+              </span>
+            </button>
+            <a href={safeUrl(x.offer.url)} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-black/[0.03]">
+              <span className="num block text-sm font-semibold" style={{ color: accent }}>{ils(x.offer.price)}</span>
+              <span className="block text-[11px] opacity-70">{x.offer.store} ↗</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Put a wine next to others: the compare sheet opens with it. */
+function CompareButton({ w, className, style }: { w: Wine; className: string; style?: React.CSSProperties }) {
+  const { compare, setCompare, setTool, select, setPeek } = useUi()
+  const inIt = compare.some(x => x.id === w.id)
+  return (
+    <motion.button whileTap={{ scale: 0.96 }} type="button" className={className} style={style}
+      onClick={() => { if (!inIt) setCompare([...compare.filter(x => x.id !== w.id), w].slice(-3)); select(null); setPeek(null); setTool('compare') }}>
+      {inIt ? `בהשוואה (${compare.length})` : 'להשוואה'}
+    </motion.button>
+  )
+}
+
 /** A bottle of the cellar (b), or any wine to read about before buying (no b). */
 function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) {
   const { select, setRating, say, flash, burstAtBottle } = useUi()
@@ -113,6 +193,8 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
   const live = useRef<LiveBottle | null>(null)
   const [ready, setReady] = useState(false)
   const [sure, setSure] = useState(false)
+  // a saved bottle: one more tap to say "yes, open it anyway"
+  const [holdAsk, setHoldAsk] = useState<null | 'rate' | 'out'>(null)
   const vp = useViewport()
   const mobile = vp.w < 1024
   const accent = ACCENT[w.type]
@@ -343,6 +425,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                 )}
 
                 <BottleNote key={b.uid} b={b} accent={accent} />
+                <BottleHold key={'h' + b.uid} b={b} accent={accent} />
 
                 {mine.length > 0 && (
                   <div className="mt-8">
@@ -359,12 +442,19 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                 )}
 
                 <div className="mt-9 flex flex-wrap gap-2">
-                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => setRating(b.uid)} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>פתחנו את הבקבוק · דירוג</motion.button>
+                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (b.hold && holdAsk !== 'rate') { setHoldAsk('rate'); return } setRating(b.uid) }} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>פתחנו את הבקבוק · דירוג</motion.button>
                   {here !== zi && <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={relocate} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>להעביר לאזור המומלץ</motion.button>}
-                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (!sure) { setSure(true); return } takeOut([b.uid], `${w.name} הוסר מהמקרר`); select(null) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
+                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => { if (b.hold && holdAsk !== 'out') { setHoldAsk('out'); return } if (!sure) { setSure(true); return } takeOut([b.uid], `${w.name} הוסר מהמקרר`); select(null) }} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>{sure ? 'בטוח? הסרה' : 'הסרה מהמקרר'}</motion.button>
                   <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
                   {w.decant > 0 && <DecantButton wine={w} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }} />}
+                  <CompareButton w={w} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }} />
                 </div>
+                {b.hold && holdAsk && (
+                  <div role="alert" className="mt-4 rounded-2xl border px-4 py-3 text-[15px]" style={{ borderColor: accent, background: 'rgb(122 20 38 / .06)' }}>
+                    <p><strong>הבקבוק הזה שמור{b.hold.why ? ` ל${b.hold.why.replace(/^ל/, '')}` : ''}.</strong> {b.hold.by ? `${b.hold.by} ביקש לא לפתוח בלי לשאול.` : 'סימנת שלא פותחים אותו בלי לשאול.'}</p>
+                    <p className="mt-1 opacity-75">{holdAsk === 'rate' ? 'לפתוח בכל זאת? לחיצה נוספת על ״פתחנו את הבקבוק״.' : 'להוציא בכל זאת? לחיצה נוספת על ״הסרה מהמקרר״.'}</p>
+                  </div>
+                )}
                 {s.fridges.length > 1 && (
                   <div className="mt-4 flex flex-wrap items-center gap-2 text-[15px]">
                     <span className="opacity-70">להעביר למקרר אחר:</span>
@@ -374,6 +464,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                     ))}
                   </div>
                 )}
+                <SimilarWines w={w} accent={accent} />
               </motion.div>
             </div>
           </section>
@@ -395,7 +486,9 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={onClose} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>חזרה</motion.button>
                   {safeUrl(w.market?.url) && <a href={safeUrl(w.market?.url)} target="_blank" rel="noreferrer" className="flex min-h-12 items-center rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>לחנות ↗</a>}
                   <WishButton wine={w} light className="min-h-12 px-6 text-[15px]" />
+                  <CompareButton w={w} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }} />
                 </div>
+                <SimilarWines w={w} accent={accent} />
                 <p className="mt-4 text-xs opacity-60">המחיר מאתר החנות, לתאריך שנבדק, ואינו הצעה למכירה · {ALCOHOL_WARNING}</p>
               </motion.div>
             </div>

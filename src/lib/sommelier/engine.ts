@@ -970,6 +970,13 @@ function prefScore(w: Wine, f: Filters): number {
   return s
 }
 
+/** How well a wine fits the owner's taste, outside a conversation (the wine list at a restaurant). */
+export function tasteFit(w: Wine, prefs: Prefs = {}): number {
+  const keep = PREFS
+  PREFS = prefs
+  try { return prefScore(w, {}) } finally { PREFS = keep }
+}
+
 const LIKE = /(?:^| )ו?(?:אני|אנחנו)(?: ממש| מאוד| דווקא| בדרך כלל| הכי)* (לא |ממש לא |פחות )?(אוהב|אוהבת|אוהבים|מת על|מתה על|מתים על|מעדיף|מעדיפה|מעדיפים|שונא|שונאת|סובל|סובלת|נהנה מ|נהנית מ)/
 /** "I love full reds from France", "I don't like Chardonnay", "I keep kosher": remembered. */
 function learnFrom(t: string): { prefs: Prefs; note: string } | null {

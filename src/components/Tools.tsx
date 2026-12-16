@@ -2,9 +2,10 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Bottle, Fridge, Slot, Wine } from '../lib/types'
-import { STATUS, status } from '../lib/logic'
+import { STATUS, TYPE_LABEL, status } from '../lib/logic'
+import { KASHRUT_LABEL, kashrutOf } from '../lib/bottle'
 import { arrange, type Move } from '../lib/arrange'
-import { localDay, safeUrl } from '../lib/shop'
+import { localDay, priceNow, safeUrl } from '../lib/shop'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ils } from '../lib/logic'
@@ -570,6 +571,100 @@ export function VerticalSheet() {
         {tie && <p className="mt-4 rounded-2xl border border-white/15 p-3 text-sm">תיקו: <span className="num">{ranked.filter(x => x.t.score === ranked[0].t.score).map(x => x.y).join(' ו־')}</span> קיבלו <span className="num">{ranked[0].t.score}</span>. הציונים נשמרו ביומן הטעימות.</p>}
         {best && <p className="mt-4 rounded-2xl border border-gold/30 p-3 text-sm">הבציר של <span className="num">{best.y}</span> ניצח הערב, עם <span className="num">{best.t.score}</span>. הציונים נשמרו ביומן הטעימות.</p>}
       </div>}
+    </Sheet>
+  )
+}
+
+/* ───────────────────────── compare wines ───────────────────────── */
+
+const dots = (n: number) => Array.from({ length: 5 }, (_, i) => i < Math.round(n))
+/** Up to three wines side by side: the drinking window, the style, today's price and your score. */
+export function CompareSheet() {
+  const { s, wine } = useCellar()
+  const { tool, setTool, compare, setCompare, setPeek } = useUi()
+  const [q, setQ] = useState('')
+  const cellar = useMemo(() => {
+    const m = new Map<string, { w: Wine; n: number }>()
+    for (const f of s.fridges) for (const b of f.bottles) { const w = wine(b.wineId); if (w) m.set(w.id, { w, n: (m.get(w.id)?.n ?? 0) + 1 }) }
+    return m
+  }, [s.fridges, wine])
+  const picks = useMemo(() => {
+    const res = norm(q).split(/\s+/).filter(Boolean).map(tokenRe)
+    return [...cellar.values()].filter(({ w }) => !compare.some(c => c.id === w.id))
+      .filter(({ w }) => !res.length || res.every(r => r.test(norm([w.name, w.nameEn, w.winery, w.varietal, String(w.vintage)].join(' ')))))
+      .sort((a, b) => a.w.name.localeCompare(b.w.name, 'he')).slice(0, res.length ? 12 : 6)
+  }, [cellar, compare, q])
+  const score = (w: Wine) => s.journal.filter(t => t.wineId === w.id).sort((a, b) => (a.date < b.date ? 1 : -1))[0]?.score
+  const ws = compare
+  const prices = ws.map(w => priceNow(w) || 0)
+  const scores = ws.map(score)
+  const lo = Math.min(...prices.filter(Boolean)), hi = Math.max(...scores.map(x => x ?? 0))
+  const cols = ws.length === 3 ? 'grid-cols-3' : ws.length === 2 ? 'grid-cols-2' : 'grid-cols-1'
+  const Row = ({ label, cells }: { label: string; cells: React.ReactNode[] }) => (
+    <div className="border-t border-white/[0.07] py-2.5" role="row">
+      <div className="mb-1 text-xs text-mist" role="rowheader">{label}</div>
+      <div className={`grid ${cols} gap-3`}>{cells.map((c, i) => <div key={i} role="cell" className="min-w-0 text-sm">{c}</div>)}</div>
+    </div>
+  )
+  const Scale = ({ v, name }: { v: number; name: string }) => (
+    <span className="flex items-center gap-0.5" role="img" aria-label={`${name} ${Math.round(v)} מתוך 5`}>
+      {dots(v).map((on, i) => <span key={i} className={`h-2 w-2 rounded-full ${on ? 'bg-gold-2' : 'bg-white/15'}`} />)}
+    </span>
+  )
+  return (
+    <Sheet open={tool === 'compare'} onClose={() => setTool(null)} label="השוואת יינות" wide>
+      <div className="p-5 sm:p-7">
+        <h2 className="font-display text-3xl">השוואת יינות</h2>
+        <p className="mt-1 pe-12 text-sm text-mist">עד שלושה יינות זה לצד זה. מוסיפים מהמרתף כאן, או מכל כרטיס יין בכפתור ״להשוואה״.</p>
+
+        {ws.length > 0 && (
+          <div className="mt-4" role="table" aria-label="השוואה">
+            <div className={`grid ${cols} gap-3`} role="row">
+              {ws.map(w => (
+                <div key={w.id} role="columnheader" className="relative min-w-0 rounded-2xl border border-white/10 p-2 text-center">
+                  <button type="button" onClick={() => setCompare(ws.filter(x => x.id !== w.id))} aria-label={`הסרה מההשוואה: ${w.name}`} className="absolute end-1 top-1 flex h-9 w-9 items-center justify-center rounded-full text-mist hover:text-alabaster">✕</button>
+                  <button type="button" onClick={() => setPeek(w)} className="block w-full">
+                    <BottleImage wine={w} className="mx-auto h-20 w-auto" />
+                    <span className="mt-1 block text-sm leading-tight">{w.name}</span>
+                    <span className="num block text-xs text-mist">{w.vintage}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+            <Row label="סוג וזן" cells={ws.map(w => <>{TYPE_LABEL[w.type]}<span className="block text-xs text-mist">{w.varietal}</span></>)} />
+            <Row label="מאיפה" cells={ws.map(w => <>{w.winery}<span className="block text-xs text-mist">{[w.region, w.country].filter(Boolean).join(', ')}</span></>)} />
+            <Row label="חלון שתייה" cells={ws.map(w => { const st = STATUS[status(w)]; return <><span className="num" dir="ltr">{w.drinkFrom}–{w.drinkTo}</span><span className="block text-xs" style={{ color: st.color }}>● {st.label}</span></> })} />
+            <Row label="גוף" cells={ws.map(w => <Scale v={w.body} name="גוף" />)} />
+            <Row label="טאנינים" cells={ws.map(w => <Scale v={w.tannin} name="טאנינים" />)} />
+            <Row label="חמיצות" cells={ws.map(w => <Scale v={w.acidity} name="חמיצות" />)} />
+            <Row label="מתיקות" cells={ws.map(w => <Scale v={w.sweetness} name="מתיקות" />)} />
+            <Row label="מחיר היום" cells={ws.map((_, i) => prices[i] ? <span className={`num ${ws.length > 1 && prices[i] === lo ? 'text-gold-2' : ''}`}>{ils(prices[i])}{ws.length > 1 && prices[i] === lo ? ' · הזול' : ''}</span> : <span className="text-mist">לא ידוע</span>)} />
+            <Row label="הציון שלך" cells={ws.map((_, i) => scores[i] ? <span className={`num ${ws.length > 1 && scores[i] === hi ? 'text-gold-2' : ''}`}>{scores[i]}{ws.length > 1 && scores[i] === hi ? ' · הכי אהבת' : ''}</span> : <span className="text-mist">עוד לא טעמת</span>)} />
+            <Row label="כשרות" cells={ws.map(w => { const k = kashrutOf(w); return k ? KASHRUT_LABEL[k] : <span className="text-mist">לא צוין</span> })} />
+            <Row label="במרתף" cells={ws.map(w => { const n = cellar.get(w.id)?.n ?? 0; return n ? (n === 1 ? 'בקבוק אחד' : `${n} בקבוקים`) : <span className="text-mist">אין</span> })} />
+          </div>
+        )}
+
+        {ws.length < 3 && (
+          <div className="mt-5">
+            <div className="mb-1.5 text-sm">{ws.length ? 'להוסיף עוד יין מהמרתף' : 'בוחרים יין מהמרתף'}</div>
+            <input value={q} onChange={e => setQ(e.target.value)} type="search" placeholder="שם, יקב, זן או בציר" aria-label="חיפוש יין להשוואה"
+              className="min-h-12 w-full rounded-2xl border border-white/15 bg-black/20 px-4 text-base outline-none placeholder:text-mist/70 focus:border-gold/60" />
+            <ul className="mt-2 grid gap-1">
+              {picks.map(({ w }) => (
+                <li key={w.id}>
+                  <button type="button" onClick={() => { setCompare([...ws, w]); setQ('') }} className="flex w-full items-center gap-3 rounded-2xl p-1.5 text-start hover:bg-white/[0.04]">
+                    <BottleImage wine={w} className="h-11 w-auto shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{w.name} <span className="num text-mist">{w.vintage}</span></span>
+                    <span className="shrink-0 text-sm text-gold-2">+ להשוואה</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {ws.length > 0 && <button type="button" onClick={() => setCompare([])} className="mt-4 min-h-10 text-sm text-mist underline">ניקוי ההשוואה</button>}
+      </div>
     </Sheet>
   )
 }

@@ -143,15 +143,18 @@ function attrs(el: Element) {
 }
 
 const skip = (el: Element | null) => !!el?.closest('script,style,textarea,[contenteditable],[data-no-tr]')
+/** A text box: what is typed in it stays as typed, but its label and placeholder are the interface's. */
+const box = (el: Element) => el.tagName === 'TEXTAREA' && !el.parentElement?.closest('script,style,textarea,[contenteditable],[data-no-tr]')
 
 function sweep(root: Node) {
   if (root.nodeType === 3) { if (!skip(root.parentElement)) textNode(root as Text); return }
+  if (root.nodeType === 1 && box(root as Element)) { attrs(root as Element); return }
   if (root.nodeType !== 1 || skip(root as Element)) return
   attrs(root as Element)
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
   let n: Node | null = w.nextNode()
   while (n) {
-    if (n.nodeType === 1) { if (skip(n as Element)) { n = w.nextSibling() ?? nextOut(w); continue } attrs(n as Element) }
+    if (n.nodeType === 1) { if (skip(n as Element)) { if (box(n as Element)) attrs(n as Element); n = w.nextSibling() ?? nextOut(w); continue } attrs(n as Element) }
     else textNode(n as Text)
     n = w.nextNode()
   }
@@ -202,7 +205,7 @@ export async function setLanguage(l: Lang) {
   observer = new MutationObserver(ms => {
     for (const m of ms) {
       if (m.type === 'characterData') { if (!skip(m.target.parentElement)) textNode(m.target as Text) }
-      else if (m.type === 'attributes') { if (!skip(m.target as Element)) attrs(m.target as Element) }
+      else if (m.type === 'attributes') { if (!skip(m.target as Element) || box(m.target as Element)) attrs(m.target as Element) }
       else m.addedNodes.forEach(sweep)
     }
   })
