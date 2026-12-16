@@ -114,6 +114,40 @@ function TabBar() {
   )
 }
 
+/**
+ * A glass in the corner that fills with wine as you go down the page, and
+ * empties as you come back up. Tap it to return to the top.
+ */
+function WineGauge() {
+  const { scrollYProgress, scrollY } = useScroll()
+  const fill = useSpring(scrollYProgress, { stiffness: 80, damping: 20, restDelta: 0.001 })
+  const level = useTransform(fill, [0, 1], [33, 9])
+  // out of the way while the fridge's own controls are at the bottom of the screen
+  const ref = useRef<HTMLButtonElement>(null)
+  const overFridge = () => { const r = document.getElementById('cellar')?.getBoundingClientRect(); return !!r && r.top < window.innerHeight && r.bottom > window.innerHeight - 120 }
+  // and never on top of something you might want to tap
+  const overControl = () => {
+    const r = ref.current?.getBoundingClientRect(); if (!r) return false
+    return [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].some(([fx, fy]) =>
+      document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy).some(el => el !== ref.current && !ref.current?.contains(el) && el.closest('button,a,input,textarea,select,[role="button"]')))
+  }
+  const show = useTransform(scrollY, (v: number): number => (v > window.innerHeight * 2.2 && !overFridge() && !overControl() ? 1 : 0))
+  const o = useSpring(show, { stiffness: 200, damping: 30 })
+  const pe = useTransform(o, v => (v > 0.5 ? 'auto' : 'none'))
+  const tilt = useTransform(useSpring(useTransform(scrollY, v => v), { stiffness: 40, damping: 12 }), v => Math.sin(v / 140) * 4)
+  return (
+    <motion.button ref={ref} type="button" aria-label="חזרה למעלה" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} style={{ opacity: o, pointerEvents: pe }}
+      className="fixed bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-gold/25 bg-obsidian/70 shadow-[0_10px_30px_-10px_rgb(0_0_0/.8)] backdrop-blur-xl md:bottom-6">
+      <motion.svg viewBox="0 0 32 48" className="h-8 w-[21px]" style={{ rotate: tilt }} aria-hidden>
+        <defs><clipPath id="gauge-bowl"><path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" /></clipPath></defs>
+        <g clipPath="url(#gauge-bowl)"><motion.rect x="0" width="32" height="40" fill="#9b1b30" style={{ y: level }} /></g>
+        <path d="M6 3 C3 12 3 24 9 30 C12 33 20 33 23 30 C29 24 29 12 26 3 Z" fill="none" stroke="#e5c158" strokeWidth="1.6" />
+        <path d="M16 32 V43 M10 45 H22" stroke="#e5c158" strokeWidth="1.6" strokeLinecap="round" />
+      </motion.svg>
+    </motion.button>
+  )
+}
+
 function useMedia(q: string) {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
   useEffect(() => {
@@ -568,7 +602,7 @@ function Cellar() {
         <DecantTimers />
         {s.fridges.length > 0 && <><FindBottle /><InventoryCount /><ArrangeSheet /><PrintMap /><VerticalSheet /><CompareSheet /></>}
         <Suspense fallback={null}><TasteQuiz /></Suspense>
-        {s.fridges.length > 0 && <TabBar />}
+        {s.fridges.length > 0 && <><TabBar /><WineGauge /></>}
         <Bursts />
         <Toast />
       </UiProvider>

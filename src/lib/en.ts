@@ -737,4 +737,10 @@ export const EN: Record<string, string> = {
  "לא הצלחנו לקרוא יינות בתמונה. כדאי לצלם קרוב יותר, ישר ובאור טוב, דף אחד בכל פעם. אפשר גם לתקן את הטקסט למטה.": "We couldn't read wines in the photo. Shoot closer, straight on and in good light, one page at a time. You can also fix the text below.",
  "לא הצלחנו לקרוא את התמונה. נסו שוב, עם תמונה חדה וישרה.": "We couldn't read the photo. Try again with a sharp, straight shot.",
  "הגדרות המקרר": "Fridge settings",
+ "חזרה למעלה": "Back to top",
+ "גוללים פנימה": "Scroll in",
+ "לחיים": "Cheers",
+ "בקבוקים מחכים במקרר": "bottles waiting in the fridge",
+ "בקבוק אחד מחכה במקרר": "One bottle waiting in the fridge",
+ "המקרר מחכה לבקבוק הראשון": "The fridge is waiting for its first bottle",
 }
