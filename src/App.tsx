@@ -43,6 +43,9 @@ const WineStory = lazy(() => parts.story().then(m => ({ default: m.WineStory }))
 const CoolerSettingsSheet = lazy(() => parts.settings().then(m => ({ default: m.CoolerSettingsSheet })))
 const SommelierPanel = lazy(() => parts.alex().then(m => ({ default: m.SommelierPanel })))
 const TastingJournal = lazy(() => parts.journal().then(m => ({ default: m.TastingJournal })))
+const OpenBottles = lazy(() => import('./components/Later').then(m => ({ default: m.OpenBottles })))
+const YearsPanel = lazy(() => import('./components/Later').then(m => ({ default: m.YearsPanel })))
+const School = lazy(() => import('./components/School').then(m => ({ default: m.School })))
 const TasteQuiz = lazy(() => parts.quiz().then(m => ({ default: m.TasteQuiz })))
 const ImportSheet = lazy(() => import('./components/Bring').then(m => ({ default: m.ImportSheet })))
 const MenuSheet = lazy(() => import('./components/Bring').then(m => ({ default: m.MenuSheet })))
@@ -415,6 +418,7 @@ function CellarDetails() {
   return (
     <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 md:grid-cols-2">
       <div id="notes" className="grid scroll-mt-24 content-start gap-5">
+      <Suspense fallback={null}><OpenBottles /></Suspense>
       <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length + dated.length} בקבוקים</span>}>
         {dated.length > 0 && (
           <ul className="mb-3 grid gap-1 border-b border-white/[0.07] pb-3" aria-label="תאריכים שסימנת">
@@ -509,6 +513,7 @@ function CellarDetails() {
           </div>}
           {wines.length > 0 && <p className="mt-3 text-xs text-mist">{counted ? `נספר לאחרונה ${ago(counted)}` : 'עוד לא נעשתה ספירת מלאי במקרר הזה'}</p>}
         </Panel>
+        <Suspense fallback={<div className="min-h-[24rem]" />}><YearsPanel /></Suspense>
         <VerticalPanel />
         <ShoppingPanel />
       </div>
@@ -592,6 +597,10 @@ function Cellar() {
           <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
             <SectionHead id="journal" title="יומן טעימות" />
             <Suspense fallback={<div className="min-h-[50svh]" />}><TastingJournal /></Suspense>
+          </section>
+          <section className="mx-auto max-w-[1320px] px-4 pb-24 sm:px-6">
+            <SectionHead id="school" title="בית ספר ליין" sub="שיעור של דקה על זן או מושג, עם שאלה אחת בסוף. מתחילים מהיינות שיש לך." />
+            <Suspense fallback={<div className="min-h-[20rem]" />}><School /></Suspense>
           </section>
         </main>
         </>}</Language>

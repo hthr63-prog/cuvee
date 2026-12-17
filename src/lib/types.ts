@@ -111,6 +111,9 @@ export interface Tasting {
   score: number         // 50–100
   pairing: string
   notes: string
+  /** where it was drunk (a restaurant, a friend's house) and with whom */
+  place?: string
+  with?: string
 }
 
 export interface Fridge {
@@ -168,6 +171,12 @@ export interface Saved {
   house?: import('./house').House
   /** what the owner set on a wine: kashrut and bottle size, by wine id */
   meta?: Record<string, Pick<Wine, 'kashrut' | 'size'>>
+  /** bottles opened and not finished: how long each stays good */
+  opened?: OpenBottle[]
+  /** when bottles left the fridges (opened or taken out), for the owner's pace */
+  drunk?: { at: number; type: WineType }[]
+  /** wine-school lessons done (and answered right) */
+  school?: Record<string, boolean>
   /** what to call the owner, and whether to speak to them in the masculine or feminine */
   you?: You
   /** the owner's taste, from the questionnaire and from what they told Alex */
@@ -178,6 +187,10 @@ export interface Saved {
   seen?: Record<string, number>
   updatedAt: number
 }
+
+/** A bottle opened and not finished, and how it was closed. */
+export type Seal = 'cork' | 'vacuum' | 'coravin'
+export interface OpenBottle { id: string; wineId: string; wine: string; at: number; seal: Seal; until: number }
 
 /** What the owner asked to be called (not their user name), and how to speak to them. */
 export interface You {

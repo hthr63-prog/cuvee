@@ -13,6 +13,7 @@ import { BottleImage } from './BottleImage'
 import { MagneticButton } from './MagneticButton'
 import { Sheet } from './Sheet'
 import { AXES, TastingForm } from './TastingForm'
+import { LabelWall } from './Later'
 
 const parse = (d: string) => { const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day) }
 
@@ -42,6 +43,13 @@ export function TastingJournal() {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<'date' | 'score'>('date')
   const [kind, setKind] = useState<WineType | 'all'>('all')
+  const [view, setView] = useState<'list' | 'wall'>('list')
+  const [hi, setHi] = useState('')
+  const show = (t: { id: string }) => {
+    setView('list'); setHi(t.id)
+    setTimeout(() => { const e = document.getElementById('t-' + t.id); e?.scrollIntoView({ behavior: 'smooth', block: 'center' }); e?.focus({ preventScroll: true }) }, 80)
+    setTimeout(() => setHi(''), 2600)
+  }
   const list = useMemo(() => {
     const res = norm(q).split(/\s+/).filter(Boolean).map(tokenRe)
     const out = s.journal.filter(t => {
@@ -49,7 +57,7 @@ export function TastingJournal() {
       const w = wine(t.wineId)
       if (kind !== 'all' && w?.type !== kind) return false
       if (!res.length) return true
-      const text = norm([w?.name, w?.nameEn, w?.winery, w?.varietal, w?.country, w?.region, w?.vintage, t.date.slice(0, 4), t.pairing, t.notes].filter(Boolean).join(' '))
+      const text = norm([w?.name, w?.nameEn, w?.winery, w?.varietal, w?.country, w?.region, w?.vintage, t.date.slice(0, 4), t.pairing, t.notes, t.place, t.with].filter(Boolean).join(' '))
       return res.every(r => r.test(text))
     })
     return sort === 'score' ? [...out].sort((a, b) => b.score - a.score) : out
@@ -75,6 +83,14 @@ export function TastingJournal() {
           {best && <div className="min-w-0"><dt className="text-sm text-mist">הבקבוק הטוב ביותר</dt><dd className="flex min-w-0 gap-2 font-display text-2xl leading-[1.6]"><span className="truncate">{wine(best.wineId)?.name}</span><span className="num shrink-0 text-gold-2">{best.score}</span></dd></div>}
         </dl>
         <div className="flex flex-wrap gap-2">
+          {s.journal.length > 0 && <div className="inline-flex rounded-full border border-white/10 p-1" role="group" aria-label="תצוגה">
+            {(['list', 'wall'] as const).map(v => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className="relative min-h-11 rounded-full px-4 text-sm sm:min-h-9">
+                {view === v && <motion.span layoutId="j-view" className="absolute inset-0 rounded-full bg-white/10" />}
+                <span className="relative">{v === 'list' ? 'רשימה' : 'קיר התוויות'}</span>
+              </button>
+            ))}
+          </div>}
           <div className="inline-flex rounded-full border border-white/10 p-1">
             {(['all', 'top'] as const).map(f => (
               <button key={f} type="button" onClick={() => setFilter(f)} className="relative min-h-11 rounded-full px-4 text-sm sm:min-h-9">
@@ -107,24 +123,25 @@ export function TastingJournal() {
         </div>
       )}
 
-      <motion.ul layout className="grid gap-3 md:grid-cols-2" initial="h" whileInView="v" viewport={{ once: true, margin: '-80px' }} variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
+      {view === 'wall' && list.length > 0 && <LabelWall list={list} onOpen={show} />}
+      {view === 'list' && <motion.ul layout className="grid gap-3 md:grid-cols-2" initial="h" whileInView="v" viewport={{ once: true, margin: '-80px' }} variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
         <AnimatePresence mode="popLayout">
           {list.map(t => {
             const w = wine(t.wineId)
             if (!w) return null
             return (
               <motion.li
-                key={t.id} layout
+                key={t.id} layout id={'t-' + t.id} tabIndex={-1} data-hl={hi === t.id || undefined}
                 variants={{ h: { opacity: 0, y: 30 }, v: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 150, damping: 20 } } }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="flex gap-4 rounded-[24px] border border-white/[0.08] bg-white/[0.025] p-4 backdrop-blur-xl"
+                className={`flex gap-4 rounded-[24px] border bg-white/[0.025] p-4 backdrop-blur-xl transition-colors duration-700 ${hi === t.id ? 'border-gold/70 bg-gold/[0.06]' : 'border-white/[0.08]'}`}
               >
                 <BottleImage wine={w} className="h-28 w-auto shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex min-w-0 gap-1.5 font-display text-xl leading-tight"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></div>
-                      <div className="text-xs text-mist">{new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(parse(t.date))}{t.pairing && <> · עם {t.pairing}</>}</div>
+                      <div className="text-xs text-mist">{new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(parse(t.date))}{t.pairing && <> · עם {t.pairing}</>}{t.place && <> · {t.place}</>}{t.with && <> · בחברת {t.with}</>}</div>
                     </div>
                     <ScoreRing score={t.score} />
                   </div>
@@ -137,7 +154,7 @@ export function TastingJournal() {
             )
           })}
         </AnimatePresence>
-      </motion.ul>
+      </motion.ul>}
       {!list.length && <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-mist">{narrowed ? 'אין טעימות שמתאימות לחיפוש.' : 'אין עדיין טעימות כאן.'}</p>}
 
       <Sheet open={open} onClose={() => setOpen(false)} label="טעימה חדשה" wide>

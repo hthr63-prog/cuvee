@@ -11,6 +11,9 @@ import { judge, parseMenu, picks, fromPhoto, type Judged, type MenuItem } from '
 import { aiError, canRecognize, readWineList } from '../lib/ai'
 import { readText, warmOcr } from '../lib/ocr'
 import { BottleImage } from './BottleImage'
+import { TastingForm } from './TastingForm'
+import { sameWine, wish } from '../lib/shop'
+import type { Tasting } from '../lib/types'
 import { Sheet } from './Sheet'
 
 /* ───────────────────────── import from a spreadsheet ───────────────────────── */
@@ -100,8 +103,21 @@ export function ImportSheet() {
 /* ───────────────────────── at a restaurant ───────────────────────── */
 
 export function MenuSheet() {
-  const { s } = useCellar()
-  const { tool, setTool, setPeek, setQuiz } = useUi()
+  const { s, wine, dispatch } = useCellar()
+  const { tool, setTool, setPeek, setQuiz, say } = useUi()
+  const [liked, setLiked] = useState<Judged | null>(null)
+  const saveLiked = (t: Tasting) => {
+    if (!liked) return
+    const w = liked.wine
+    // the same wine already in the cellar or the journal: the tasting goes with it
+    const mine = [...s.fridges.flatMap(f => f.bottles.map(b => b.wineId)), ...s.journal.map(j => j.wineId), ...s.customWines.map(c => c.id)]
+      .map(id => wine(id)).find(x => x && sameWine(x, w) && x.vintage === w.vintage)
+    if (mine) { dispatch({ t: 'taste', tasting: { ...t, wineId: mine.id } }); say(`נשמר ביומן · ${w.name} · ${t.score} נק׳`); setLiked(null); return }
+    // a wine the cellar doesn't know yet is kept with the tasting, so the journal can show it
+    dispatch({ t: 'taste', tasting: t, ...(wine(w.id) ? {} : { wine: { ...w, custom: true } }) })
+    say(`נשמר ביומן · ${w.name} · ${t.score} נק׳`)
+    setLiked(null)
+  }
   const open = tool === 'menu'
   const [text, setText] = useState('')
   const [items, setItems] = useState<MenuItem[] | null>(null)
@@ -143,8 +159,8 @@ export function MenuSheet() {
   }
   const fitTag = (j: Judged) => j.fit >= 12 ? 'בדיוק הטעם שלך' : j.fit >= 4 ? 'מתאים לטעם שלך' : j.fit <= -15 ? 'פחות הסגנון שלך' : ''
   const Line = ({ j, why }: { j: Judged; why?: 'fit' | 'fair' }) => (
-    <li>
-      <button type="button" disabled={!j.known} onClick={() => j.known && setPeek(j.wine)} className="flex w-full items-center gap-3 rounded-2xl p-1.5 text-start enabled:hover:bg-white/[0.04]">
+    <li className="flex items-center gap-1">
+      <button type="button" disabled={!j.known} onClick={() => j.known && setPeek(j.wine)} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1.5 text-start enabled:hover:bg-white/[0.04]">
         {j.known ? <BottleImage wine={j.wine} className="h-11 w-auto shrink-0" /> : <span className="h-11 w-6 shrink-0" />}
         <span className="min-w-0 flex-1">
           <span className="block truncate">{j.item.name}{j.item.vintage ? <span className="num text-mist"> {j.item.vintage}</span> : null}</span>
@@ -154,6 +170,9 @@ export function MenuSheet() {
           {why === 'fit' && fitTag(j) && <span className="block text-xs text-gold-2">{fitTag(j)}</span>}
         </span>
         {j.times ? <span className={`num shrink-0 text-sm ${j.times <= 2 ? 'text-gold-2' : j.times >= 3 ? 'text-[#f0a8a0]' : ''}`}>פי {j.times}</span> : null}
+      </button>
+      <button type="button" onClick={() => setLiked(j)} aria-label={`אהבתי את ${j.item.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-mist hover:text-gold-2" data-liked>
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
       </button>
     </li>
   )
@@ -197,6 +216,21 @@ export function MenuSheet() {
         )}
         {err && <p role="alert" className="mt-3 text-sm text-[#f0a8a0]">{err}</p>}
       </div>
+      <Sheet open={!!liked} onClose={() => setLiked(null)} label="אהבתי במסעדה" wide>
+        {liked && (
+          <div className="p-5 sm:p-7">
+            <h2 className="font-display text-3xl">אהבתי</h2>
+            <p className="mt-1 mb-4 text-mist">{liked.item.name}{liked.item.vintage ? ` ${liked.item.vintage}` : ''}. נשמר ביומן הטעימות. בשדה ״איפה״ אפשר להוסיף את שם המסעדה.</p>
+            {liked.known && (
+              <button type="button" onClick={() => { dispatch({ t: 'wish-add', wish: wish(liked.wine) }); say(`${liked.wine.name} ברשימת הקניות${liked.store ? ` · בחנות ${ils(liked.store)}` : ''}`) }}
+                disabled={!!s.wish?.some(x => x.id === liked.wine.id)} className="mb-5 min-h-11 rounded-full border border-gold/50 px-5 text-sm text-gold-2 disabled:opacity-50">
+                {s.wish?.some(x => x.id === liked.wine.id) ? 'כבר ברשימת הקניות' : `גם לרשימת הקניות${liked.store ? ` (בחנות ${ils(liked.store)})` : ''}`}
+              </button>
+            )}
+            <TastingForm key={liked.item.name} wine={liked.wine} initial={{ place: 'במסעדה', score: 90 }} onSave={saveLiked} />
+          </div>
+        )}
+      </Sheet>
     </Sheet>
   )
 }

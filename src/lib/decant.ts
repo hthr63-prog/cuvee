@@ -3,7 +3,7 @@
  * device, so a reload or a trip to another app doesn't lose them; one that ended while the
  * app was away shows as ready when it comes back.
  */
-export interface Timer { id: string; wineId: string; wine: string; min: number; start: number; end: number; done?: boolean }
+export interface Timer { id: string; wineId: string; wine: string; min: number; start: number; end: number; done?: boolean; /** a reminder, not breathing: what to do when it ends */ what?: string }
 
 const KEY = 'cuvee-decant'
 let list: Timer[] = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as Timer[] } catch { return [] } })()
@@ -13,8 +13,8 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(list)) } cat
 export const timers = () => list
 export const onTimers = (f: (t: Timer[]) => void) => { ls.add(f); return () => { ls.delete(f) } }
 
-export function startTimer(wineId: string, wine: string, min: number, now = Date.now()): Timer {
-  const t: Timer = { id: Math.random().toString(36).slice(2, 9), wineId, wine, min, start: now, end: now + min * 60_000 }
+export function startTimer(wineId: string, wine: string, min: number, now = Date.now(), what?: string): Timer {
+  const t: Timer = { id: Math.random().toString(36).slice(2, 9), wineId, wine, min, start: now, end: now + min * 60_000, ...(what ? { what } : {}) }
   list = [...list.filter(x => x.wineId !== wineId), t]
   save()
   unlock()

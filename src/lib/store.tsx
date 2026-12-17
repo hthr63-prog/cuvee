@@ -1,7 +1,7 @@
 import { sane } from './sane'
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
-import type { Activity, Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine, Wish, You } from './types'
+import type { Activity, Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine, Wish, You, OpenBottle } from './types'
 import { COOLERS, coolerById, fridgeModel, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { followShelf } from './compose'
@@ -30,6 +30,9 @@ type Action =
   | { t: 'restore'; fridgeId: string; bottles: Bottle[]; since: number }
   | { t: 'prefs'; prefs: Prefs }
   | { t: 'you'; you: Omit<You, 'at'> }
+  | { t: 'open-add'; o: OpenBottle }
+  | { t: 'open-done'; id: string }
+  | { t: 'school'; id: string; right: boolean }
   | { t: 'fridge-add'; modelId: string; name: string }
   | { t: 'fridge-switch'; id: string }
   | { t: 'fridge-rename'; id: string; name: string }
@@ -46,6 +49,11 @@ type Action =
   | { t: 'house'; house: House }
   | { t: 'meta'; id: string; meta: Pick<Wine, 'kashrut' | 'size'> }
   | { t: 'reset' }
+
+/** A bottle left the fridge: remembered (the last 400) for the owner's pace. */
+function drank<T extends Saved>(s: T, w: Wine | undefined): T {
+  return w ? { ...s, drunk: [...(s.drunk ?? []), { at: Date.now(), type: w.type }].slice(-400) } : s
+}
 
 export const allWines = (s: Pick<Saved, 'customWines'>) => [...WINES, ...s.customWines]
 // the same wine object back for the same inputs, so bottles don't redraw on every render
@@ -164,11 +172,14 @@ function reduce(s: Saved, a: Action): Saved {
       const add: Bottle[] = a.items.flatMap(i => Array.from({ length: i.count }, () => ({ uid: uid(), wineId: i.wine.id, slot: null, addedAt: t++ })))
       return onActive(n, f => a.items.reduce((g, i) => logged(g, a.by, 'add', i.wine, i.count), fit({ ...f, bottles: [...f.bottles, ...add] }, n)))
     }
-    case 'remove':
-      return onActive(s, f => {
+    case 'remove': {
+      const gone = s.fridges.find(f => f.id === s.active)?.bottles.find(x => x.uid === a.uid)
+      const n = onActive(s, f => {
         const b = f.bottles.find(x => x.uid === a.uid)
         return logged({ ...f, bottles: f.bottles.filter(x => x.uid !== a.uid) }, a.by, 'out', b && findWine(s)(b.wineId))
       })
+      return gone ? drank(n, findWine(s)(gone.wineId)) : n
+    }
     case 'bottle-note':
       return { ...s, fridges: s.fridges.map(f => (f.bottles.some(b => b.uid === a.uid)
         ? { ...f, bottles: f.bottles.map(b => {
@@ -207,6 +218,12 @@ function reduce(s: Saved, a: Action): Saved {
       for (const k of Object.keys(seen)) if (now - seen[k] > 365 * 864e5) delete seen[k]
       return { ...s, seen }
     }
+    case 'open-add':
+      return { ...s, opened: [...(s.opened ?? []).filter(o => o.id !== a.o.id), a.o].slice(-20) }
+    case 'open-done':
+      return { ...s, opened: (s.opened ?? []).filter(o => o.id !== a.id) }
+    case 'school':
+      return { ...s, school: { ...s.school, [a.id]: a.right || !!s.school?.[a.id] } }
     case 'you':
       return { ...s, you: { ...(a.you.name?.trim() ? { name: a.you.name.trim().slice(0, 24) } : {}), ...(a.you.g ? { g: a.you.g } : {}), at: Date.now() } }
     case 'prefs':
@@ -215,10 +232,12 @@ function reduce(s: Saved, a: Action): Saved {
       // a wine tasted elsewhere (not in the cellar) is kept, so the journal knows it
       const customWines = a.wine?.custom && !s.customWines.some(w => w.id === a.wine!.id) ? [...s.customWines, a.wine] : s.customWines
       const n = { ...s, customWines, journal: [a.tasting, ...s.journal] }
-      return onActive(n, f => {
+      const opening = !!a.openUid && !!s.fridges.find(f => f.id === s.active)?.bottles.some(b => b.uid === a.openUid)
+      const m = onActive(n, f => {
         if (!a.openUid || !f.bottles.some(b => b.uid === a.openUid)) return f
         return logged({ ...f, bottles: f.bottles.filter(b => b.uid !== a.openUid) }, a.by, 'drink', findWine(n)(a.tasting.wineId))
       })
+      return opening ? drank(m, findWine(n)(a.tasting.wineId)) : m
     }
     case 'fridge-add': {
       const f: Fridge = { id: uid(), name: a.name, modelId: a.modelId, temps: defaultTemps(a.modelId), bottles: [] }

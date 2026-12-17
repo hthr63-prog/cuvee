@@ -6,6 +6,7 @@ import type { Wine } from '../lib/types'
 import { ils } from '../lib/logic'
 import { aiError, alexPrices, askAlex, canAsk, type AlexTurn } from '../lib/ai'
 import { fridgeModel } from '../data/modelsData'
+import { canListen, listen } from '../lib/voice'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { ask, newCtx, prefsLine, type Ctx, type Entry } from '../lib/sommelier/engine'
@@ -61,6 +62,19 @@ export function AlexCard() {
   const abort = useRef<AbortController | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const [mic, setMic] = useState(false)
+  const [hearing, setHearing] = useState(false)
+  const stop = useRef<(() => void) | null>(null)
+  useEffect(() => { setMic(canListen()); return () => stop.current?.() }, [])
+  const talk = () => {
+    if (hearing) { stop.current?.(); return }
+    setHearing(true); setQ('')
+    stop.current = listen(s.lang ?? 'he', {
+      partial: t => setQ(t),
+      done: t => { setHearing(false); send(t) },
+      fail: why => { setHearing(false); say(why) },
+    })
+  }
   useEffect(() => { canAsk().then(setClaude).catch(() => setClaude(false)) }, [])
   useEffect(() => () => abort.current?.abort(), [])
   // keep the newest turn in view, inside the conversation only (the page itself does not jump)
@@ -218,11 +232,18 @@ export function AlexCard() {
         )}
       </AnimatePresence>
       <form className="relative mt-3 flex gap-2" onSubmit={e => { e.preventDefault(); send(q); input.current?.blur() }}>
-        <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder="שאלה לאלכס…" aria-label="שאלה לאלכס" enterKeyHint="send"
+        <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder={hearing ? 'מקשיב…' : 'שאלה לאלכס…'} aria-label="שאלה לאלכס" enterKeyHint="send"
           className="min-h-12 min-w-0 flex-1 rounded-full border border-white/12 bg-black/30 px-5 text-[16px] outline-none placeholder:text-mist/70 focus:border-gold/60" />
+        {mic && (
+          <motion.button whileTap={{ scale: 0.95 }} type="button" onClick={talk} disabled={!!busy} aria-pressed={hearing} aria-label={hearing ? 'סיום ההקלטה' : 'לשאול את אלכס בקול'}
+            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border ${hearing ? 'border-[#e07a5f] bg-[#e07a5f]/20 text-[#f0a48c]' : 'border-white/15 text-alabaster/85 hover:border-gold/60'}`} data-mic>
+            {hearing && <motion.span aria-hidden className="absolute inset-0 rounded-full border border-[#e07a5f]" animate={{ scale: [1, 1.35], opacity: [0.8, 0] }} transition={{ repeat: Infinity, duration: 1.2 }} />}
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          </motion.button>
+        )}
         <motion.button whileTap={{ scale: 0.95 }} type="submit" disabled={!q.trim() || !!busy} className="min-h-12 rounded-full bg-gold-2 px-6 text-[15px] font-semibold text-obsidian disabled:opacity-40">שליחה</motion.button>
       </form>
-      <p className="relative mt-3 text-xs text-mist/80">אלכס עובד בתוך המכשיר: השאלות שלך לא נשלחות לשום שרת.{claude ? ' בגרסה שבתוך Claude, שאלה שאלכס לא מכיר עוברת ל־Claude.' : ''}</p>
+      <p className="relative mt-3 text-xs text-mist/80">אלכס עובד בתוך המכשיר: השאלות שלך לא נשלחות לשום שרת.{claude ? ' בגרסה שבתוך Claude, שאלה שאלכס לא מכיר עוברת ל־Claude.' : ''}{mic ? ' שאלה בקול מתומללת על ידי הדפדפן (באייפון, ההכתבה של אפל).' : ''}</p>
     </div>
   )
 }

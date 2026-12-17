@@ -2,7 +2,8 @@
  * The shopping list: wines put on by hand, Alex's "buy again" for a loved wine that ran out,
  * the cheapest store for each, and the price drops since a wine went on the list.
  */
-import type { Saved, Tasting, Wine, Wish } from './types'
+import type { Saved, Tasting, Wine, Wish, OpenBottle } from './types'
+import { daysLeft } from './later'
 import { ALL_WINES, SHOP_KEYS, SHOP_NAMES, SHOPS_AT, shopUrl, type CatalogWine, type Winery } from '../data/catalog'
 import { findInCatalog } from './catalogSearch'
 import { followShelf } from './compose'
@@ -84,8 +85,8 @@ export function buyAgain(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen'>
 }
 
 /** The cellar's alerts: bottles to open, wines that got cheaper, loved wines that ran out. */
-export interface Alerts { peak: number; soon: number; past: number; drops: Drop[]; again: Again[]; today: Wine[] }
-export function alerts(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen'>, wine: (id: string) => Wine | undefined): Alerts {
+export interface Alerts { peak: number; soon: number; past: number; drops: Drop[]; again: Again[]; today: Wine[]; open?: OpenBottle[] }
+export function alerts(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen' | 'opened'>, wine: (id: string) => Wine | undefined): Alerts {
   const all = s.fridges.flatMap(f => f.bottles.map(b => wine(b.wineId))).filter((w): w is Wine => !!w)
   return {
     peak: all.filter(w => w.peakFrom === YEAR).length,
@@ -94,6 +95,8 @@ export function alerts(s: Pick<Saved, 'fridges' | 'journal' | 'wish' | 'seen'>, 
     drops: drops(s.wish ?? []).filter(d => !s.seen?.[`drop:${d.item.id}:${d.now}`]),
     again: buyAgain(s, wine),
     // bottles the owner set a day for, and the day is today
+    // opened bottles on their last day, or tomorrow's
+    open: (s.opened ?? []).filter(o => { const d = daysLeft(o); return d >= 0 && d <= 1 }),
     today: s.fridges.flatMap(f => f.bottles.filter(b => b.on === localDay()).map(b => wine(b.wineId))).filter((w): w is Wine => !!w),
   }
 }
@@ -104,6 +107,7 @@ export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMo
 /** One line for the alert that greets the owner. */
 export function alertLine(a: Alerts): string | null {
   const parts: string[] = []
+  if (a.open?.length) parts.push(a.open.length === 1 ? `${daysLeft(a.open[0]) === 0 ? 'היום' : 'מחר'} היום האחרון של הבקבוק הפתוח של ${a.open[0].wine}` : `${a.open.length} בקבוקים פתוחים צריך לסיים בקרוב`)
   if (a.today?.length) parts.push(a.today.length === 1 ? `היום סימנת לפתוח את ${a.today[0].name}` : `היום סימנת לפתוח ${a.today.length} בקבוקים`)
   const n = (k: number, one: string, many: string) => (k === 1 ? one : `${k} ${many}`)
   if (a.peak) parts.push(`${n(a.peak, 'בקבוק אחד', 'בקבוקים')} ${a.peak === 1 ? 'מגיע' : 'מגיעים'} לשיא השנה`)

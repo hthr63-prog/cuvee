@@ -16,15 +16,17 @@ function scoreWord(n: number) {
 }
 
 /** Multi-dimensional scorecard: four 1–10 sliders driving a live radar, plus a 50–100 score. */
-export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ביומן' }: {
-  wine?: Wine; wines?: Wine[]; onSave: (t: Tasting) => void; submitLabel?: string
+export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ביומן', initial }: {
+  wine?: Wine; wines?: Wine[]; onSave: (t: Tasting) => void; submitLabel?: string; initial?: { place?: string; score?: number }
 }) {
   const [wineId, setWineId] = useState(wine?.id ?? wines?.[0]?.id ?? '')
   const [v, setV] = useState({ aroma: 7, body: 7, acidity: 6, finish: 7 })
-  const [score, setScore] = useState(88)
+  const [score, setScore] = useState(initial?.score ?? 88)
   const [pairing, setPairing] = useState('')
   const [notes, setNotes] = useState('')
   const [date, setDate] = useState(today())
+  const [place, setPlace] = useState(initial?.place ?? '')
+  const [withWho, setWith] = useState('')
   const id = wine?.id ?? wineId
   // a bottle can't be tasted before its harvest
   const w = wine ?? wines?.find(x => x.id === wineId)
@@ -33,7 +35,7 @@ export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ב�
   return (
     <form
       className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_200px]"
-      onSubmit={e => { e.preventDefault(); if (id && !early) onSave({ id: uid(), wineId: id, date: date || today(), ...v, score, pairing, notes }) }}
+      onSubmit={e => { e.preventDefault(); if (id && !early) onSave({ id: uid(), wineId: id, date: date || today(), ...v, score, pairing, notes, ...(place.trim() ? { place: place.trim().slice(0, 60) } : {}), ...(withWho.trim() ? { with: withWho.trim().slice(0, 60) } : {}) }) }}
     >
       <div className="grid gap-3">
         {wines && !wine && (
@@ -54,6 +56,10 @@ export function TastingForm({ wine, wines, onSave, submitLabel = 'שמירה ב�
           </label>
         ))}
         <label className="grid gap-1 text-xs text-mist">התאמה לאוכל<input id="t-pairing" className="field" value={pairing} onChange={e => setPairing(e.target.value)} placeholder="אנטריקוט, ריזוטו פטריות…" /></label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="grid gap-1 text-xs text-mist">איפה<input id="t-place" className="field" value={place} onChange={e => setPlace(e.target.value)} placeholder="בבית, מסעדה…" maxLength={60} /></label>
+          <label className="grid gap-1 text-xs text-mist">עם מי<input id="t-with" className="field" value={withWho} onChange={e => setWith(e.target.value)} placeholder="לא חובה" maxLength={60} /></label>
+        </div>
         <label className="grid gap-1 text-xs text-mist">מתי שתית<input id="t-date" type="date" className="field" value={date} max={today()} onChange={e => setDate(e.target.value)} />{early && <span role="alert" className="text-xs text-gold-2">התאריך לפני בציר {w!.vintage}. כדאי לבחור את הבציר ששתית למעלה, או לתקן את התאריך.</span>}</label>
         <label className="grid gap-1 text-xs text-mist">רשמי טעימה<textarea id="t-notes" rows={2} className="field" value={notes} onChange={e => setNotes(e.target.value)} placeholder="אף, חך, סיומת" /></label>
       </div>
