@@ -45,10 +45,10 @@ export function LangMenu() {
 
 /** The person's own space: who is signed in, whether the cellar follows them between devices. */
 export function AccountButton() {
-  const { account, me } = useCellar()
+  const { account, me, s } = useCellar()
   const [open, setOpen] = useState(false)
   const [ever, setEver] = useState(false)
-  const initial = me.name.trim().charAt(0).toUpperCase()
+  const initial = (s.you?.name || me.name).trim().charAt(0).toUpperCase()
   const dot = account.status === 'synced' ? '#7fc99a' : account.status === 'saving' || account.status === 'connecting' ? '#e5c158' : account.status === 'offline' ? '#e07a5f' : '#8a8580'
   return (
     <>

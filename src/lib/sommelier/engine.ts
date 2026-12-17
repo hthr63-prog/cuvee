@@ -4,7 +4,8 @@
  * the trade, the state of the cellar, what to buy), answered from the cellar
  * and from the knowledge in kb.ts, and remembered for the follow-up.
  */
-import type { Kashrut, Pairing, Prefs, Tasting, Wine, WineType } from '../types'
+import type { Kashrut, Pairing, Prefs, Tasting, Wine, WineType, You } from '../types'
+import { mine, say3 } from '../you'
 import { KASHRUT_LABEL, SIZE_SHORT, glasses, isKosher, kashrutOf, sizeOf } from '../bottle'
 import { ISRAEL_VINTAGE, SERIES, TERMS, VINTAGES, type Series, type Tier } from './series'
 import { STATUS, TYPE_LABEL, YEAR, ils, palate, status } from '../logic'
@@ -84,7 +85,12 @@ export interface Answer {
   quiz?: boolean
 }
 
-export interface Input { q: string; cellar: Entry[]; journal: Tasting[]; wine: (id: string) => Wine | undefined; ctx: Ctx; prefs?: Prefs }
+export interface Input { q: string; cellar: Entry[]; journal: Tasting[]; wine: (id: string) => Wine | undefined; ctx: Ctx; prefs?: Prefs; you?: You }
+
+/** who Alex is talking to: to say things to them in the masculine, the feminine, or the plural */
+let YOU: You | undefined
+const Y = (m: string, f: string, n: string) => say3(YOU, m, f, n)
+const I = (m: string, f: string) => mine(YOU, m, f)
 
 /* ── reading the question ─────────────────────────────────────────── */
 
@@ -500,9 +506,9 @@ function giftAnswer(inp: Input, f0: Filters, g: Gift, d: Dish | null, prev?: Ctx
   const inlaws = !again && g.who && ILAWS.test(g.who) && !f.kosher ? '\n\nכדאי לברר בעדינות אם שומרים כשרות. אם לא בטוחים, יין כשר הוא בחירה שמתאימה לכולם.' : ''
   const tip = again ? (anyType && bubbles ? '\n\nאחד מהם מבעבע, למקרה שרוצים משהו חגיגי.' : '')
     : g.expert
-    ? `\n\nטיפ: למי שמבין, הסיפור שווה חצי מתנה. פתק קצר כמו ״בציר טוב, כדאי לפתוח בעוד שנתיים״ עושה את כל ההבדל. ואם תספרו לי מה ${G('הוא שותה', 'היא שותה', 'הם שותים')} בדרך כלל, אכוון בדיוק.`
+    ? `\n\nטיפ: למי שמבין, הסיפור שווה חצי מתנה. פתק קצר כמו ״בציר טוב, כדאי לפתוח בעוד שנתיים״ עושה את כל ההבדל. ואם ${Y('תספר', 'תספרי', 'תספרו')} לי מה ${G('הוא שותה', 'היא שותה', 'הם שותים')} בדרך כלל, אכוון בדיוק.`
     : g.novice ? '\n\nטיפ: לא לקנות יין ליישון. בקבוק שמוכן עכשיו, עם תווית יפה, ייפתח באותו ערב וייזכר.'
-    : `\n\nאם תספרו לי קצת (${G('מבין', 'מבינה', 'מבינים')} ביין? ${G('שומר', 'שומרת', 'שומרים')} כשרות? ${G('אוהב', 'אוהבת', 'אוהבים')} אדום או לבן?), אכוון בדיוק.`
+    : `\n\nאם ${Y('תספר', 'תספרי', 'תספרו')} לי קצת (${G('מבין', 'מבינה', 'מבינים')} ביין? ${G('שומר', 'שומרת', 'שומרים')} כשרות? ${G('אוהב', 'אוהבת', 'אוהבים')} אדום או לבן?), אכוון בדיוק.`
   const dropNote = main.dropped.length ? `\n\nלא מצאתי בדיוק את מה שביקשת, אז ויתרתי על ${list(main.dropped)}.` : ''
   const pr = G('הוא', 'היא', 'הם')
   const follow = [!f.kosher ? `${pr} ${G('שומר', 'שומרת', 'שומרים')} כשרות` : 'ומשהו לא כשר?', g.expert ? `${pr} ${G('אוהב', 'אוהבת', 'אוהבים')} יין צרפתי` : g.novice ? 'משהו מבעבע במקום' : `${pr} ${G('מבין', 'מבינה', 'מבינים')} ביין`, !f0.max ? 'עד ₪200' : 'משהו מיוחד יותר']
@@ -520,7 +526,7 @@ function buyAnswer(inp: Input, f: Filters, d: Dish | null, occ: string | null, o
   const head = ack + (opts.intro ?? (dropped.length
     ? `אין במדפים ${what}. הכי קרוב, בלי ${list(dropped)}:`
     : bare && prefsLine(PREFS) ? `לפי הטעם שלך (${prefsLine(PREFS)}), זה מה שהייתי קונה עכשיו:`
-    : bare ? 'בלי עוד פרטים, הנה שלושה בקבוקים טובים שקל לאהוב, מהמדפים. ספרו לי למה הוא מיועד (ארוחה, מתנה, ערב עם חברים) ואכוון בדיוק:'
+    : bare ? `בלי עוד פרטים, הנה שלושה בקבוקים טובים שקל לאהוב, מהמדפים. ${Y('ספר', 'ספרי', 'ספרו')} לי למה הוא מיועד (ארוחה, מתנה, ערב עם חברים) ואכוון בדיוק:`
     : f.type === 'sparkling' ? `${what}? ${pick(['הנה מה שהייתי לוקח מהמדפים', 'מהמדפים, הייתי הולך על אלה', 'יש כמה טובים במדפים'])}:`
     : `${opts.gift ? 'למתנה' : pick(['לקנייה', 'מהמדפים', 'הייתי קונה'])}: ${what}.`))
   const tip = !d ? '' : !f.type || f.type === d.types[0] ? `\n\n${d.tip}.`
@@ -908,8 +914,8 @@ function stats(inp: Input, kind: Intent, f: Filters): Answer {
   const p = palate(inp.journal, inp.wine)
   const told = prefsLine(PREFS, true)
   if (p.count < 2) return told
-    ? { ...out(`ממה שסיפרת לי: ${told}.\n\nככה אני בוחר בשבילך, גם בקנייה וגם מהמרתף. כל טעימה שתדרג/י ביומן תחדד את זה, ואפשר לעדכן את שאלון הטעם מתי שרוצים.`, ctx, [], ['מה לקנות לי?', 'מה לפתוח הערב?']), quiz: true }
-    : { ...out('עוד לא מכיר את הטעם שלך. אפשר למלא שאלון טעם קצר (דקה), לדרג כמה טעימות ביומן, או פשוט לספר לי, למשל ״אני אוהב יין אדום מלא מצרפת״.', ctx, [], ['אני אוהב יין אדום יבש', 'איך טועמים?']), quiz: true }
+    ? { ...out(`ממה שסיפרת לי: ${told}.\n\nככה אני בוחר בשבילך, גם בקנייה וגם מהמרתף. כל טעימה ש${Y('תדרג', 'תדרגי', 'תדרגו')} ביומן תחדד את זה, ואפשר לעדכן את שאלון הטעם מתי שרוצים.`, ctx, [], ['מה לקנות לי?', 'מה לפתוח הערב?']), quiz: true }
+    : { ...out(`עוד לא מכיר את הטעם שלך. אפשר למלא שאלון טעם קצר (דקה), לדרג כמה טעימות ביומן, או פשוט לספר לי, למשל ״${I('אני אוהב', 'אני אוהבת')} יין אדום מלא מצרפת״.`, ctx, [], [`${I('אני אוהב', 'אני אוהבת')} יין אדום יבש`, 'איך טועמים?']), quiz: true }
   const [bo, ta, ac, sw, oa] = p.ideal
   const style = bo >= 3.6 ? 'יינות מלאים' : bo <= 2.4 ? 'יינות קלילים' : 'יינות'
   const feats = [ac >= 3.6 ? 'חמיצות רעננה' : ac <= 2.4 ? 'חמיצות עדינה' : '', ta >= 3.6 ? 'טאנינים מורגשים' : ta <= 2.4 ? 'טאנינים רכים' : '', oa <= 2.4 ? 'מעט עץ' : oa >= 3.6 ? 'הרבה עץ' : '', sw >= 2.5 ? 'נגיעת מתיקות' : ''].filter(Boolean)
@@ -1017,13 +1023,14 @@ function learnFrom(t: string): { prefs: Prefs; note: string } | null {
 
 export function ask(inp: Input): Answer {
   PREFS = inp.prefs ?? {}
+  YOU = inp.you
   const t = spell(norm(inp.q))
   const L = learnFrom(t)
   if (!L) return askInner(inp)
   PREFS = L.prefs
   // only a statement: say what was learned. A question too: learn, then answer it
   const asks = /[?؟]/.test(inp.q) || anyOf(t, W.reco) || anyOf(t, W.buy) || anyOf(t, W.gift) || !!dishIn(t) || anyOf(t, ['מה', 'איזה', 'איזו', 'תמליץ', 'תציע'])
-  if (!asks) return { ...out(L.note, inp.ctx, [], ['מה לקנות לי?', 'מה לפתוח הערב?', 'מה אני אוהב?']), learn: L.prefs }
+  if (!asks) return { ...out(L.note, inp.ctx, [], ['מה לקנות לי?', 'מה לפתוח הערב?', I('מה אני אוהב?', 'מה אני אוהבת?')]), learn: L.prefs }
   const a = askInner({ ...inp, prefs: L.prefs })
   return { ...a, text: `${L.note}\n\n${a.text}`, learn: L.prefs }
 }
@@ -1047,7 +1054,7 @@ function askInner(inp: Input): Answer {
   const more = anyOf(t, W.other) && words.length <= 5
 
   // small talk
-  if (words.length <= 4 && anyOf(t, W.thanks) && !reco && !d) return out(pick(['בשמחה. לחיים!', 'תמיד. ספרו לי אחר כך איך היה, ואני ארשום ביומן.', 'לחיים! אם תרצו, אפשר לדרג אותו ביומן הטעימות.']), prev, [], ['מה עוד כדאי לשתות השנה?'])
+  if (words.length <= 4 && anyOf(t, W.thanks) && !reco && !d) return out(pick(['בשמחה. לחיים!', `תמיד. ${Y('ספר', 'ספרי', 'ספרו')} לי אחר כך איך היה, ואני ארשום ביומן.`, `לחיים${YOU?.name ? ', ' + YOU.name : ''}! אם ${Y('תרצה', 'תרצי', 'תרצו')}, אפשר לדרג אותו ביומן הטעימות.`]), prev, [], ['מה עוד כדאי לשתות השנה?'])
   if (words.length <= 4 && anyOf(t, W.greet) && !reco && !d) {
     const peak = all.filter(w => status(w) === 'peak').length
     const soon = all.filter(w => ['soon', 'past'].includes(status(w))).length

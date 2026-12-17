@@ -10,6 +10,7 @@ import { Bursts, Toast } from './components/Bits'
 import { CoolerTwin, tempColor } from './components/CoolerTwin'
 import { MagneticButton } from './components/MagneticButton'
 import { HeroStage } from './components/HeroStage'
+import { Hello } from './components/Hello'
 import { JoinInvite } from './components/ShareFridge'
 import { ActivityPanel, AlertPill, BackupPill, ShoppingPanel } from './components/Shopping'
 import { DecantTimers } from './components/Decant'
@@ -601,6 +602,7 @@ function Cellar() {
         {s.fridges.length > 0 && <BackupPill />}
         <DecantTimers />
         {s.fridges.length > 0 && <><FindBottle /><InventoryCount /><ArrangeSheet /><PrintMap /><VerticalSheet /><CompareSheet /></>}
+        {s.fridges.length > 0 && <Hello />}
         <Suspense fallback={null}><TasteQuiz /></Suspense>
         {s.fridges.length > 0 && <><TabBar /><WineGauge /></>}
         <Bursts />

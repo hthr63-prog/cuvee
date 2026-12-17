@@ -1,7 +1,7 @@
 import { sane } from './sane'
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { houseSpec, normHouse, type House } from './house'
-import type { Activity, Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine, Wish } from './types'
+import type { Activity, Bottle, CellarState, CoolerModel, Fridge, FridgeShare, Lang, Prefs, Saved, Slot, Tasting, Wine, Wish, You } from './types'
 import { COOLERS, coolerById, fridgeModel, registerModels } from '../data/modelsData'
 import { MARKET, WINES } from '../data/winesData'
 import { followShelf } from './compose'
@@ -29,6 +29,7 @@ type Action =
   | { t: 'arrange'; slots: Record<string, Slot | null> }
   | { t: 'restore'; fridgeId: string; bottles: Bottle[]; since: number }
   | { t: 'prefs'; prefs: Prefs }
+  | { t: 'you'; you: Omit<You, 'at'> }
   | { t: 'fridge-add'; modelId: string; name: string }
   | { t: 'fridge-switch'; id: string }
   | { t: 'fridge-rename'; id: string; name: string }
@@ -206,6 +207,8 @@ function reduce(s: Saved, a: Action): Saved {
       for (const k of Object.keys(seen)) if (now - seen[k] > 365 * 864e5) delete seen[k]
       return { ...s, seen }
     }
+    case 'you':
+      return { ...s, you: { ...(a.you.name?.trim() ? { name: a.you.name.trim().slice(0, 24) } : {}), ...(a.you.g ? { g: a.you.g } : {}), at: Date.now() } }
     case 'prefs':
       return { ...s, prefs: { ...a.prefs, at: Date.now() } }
     case 'taste': {

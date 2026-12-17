@@ -83,7 +83,7 @@ export function AlexCard() {
     setQ('')
     const history = log
     setLog(l => [...l, { who: 'me', text: t }]); setBusy('ask')
-    const a = ask({ q: t, cellar, journal: s.journal, wine, ctx, prefs: s.prefs })
+    const a = ask({ q: t, cellar, journal: s.journal, wine, ctx, prefs: s.prefs, you: s.you })
     if (a.learn) dispatch({ t: 'prefs', prefs: a.learn })
     // a breath before answering, as a person would
     await new Promise(r => setTimeout(r, 380 + Math.min(700, a.text.length * 2)))
@@ -154,9 +154,10 @@ export function AlexCard() {
           <div className="flex items-start gap-3">
             <AlexSeal size={30} />
             <div className="rounded-2xl rounded-ss-sm bg-white/[0.06] px-4 py-3 text-[15px] leading-relaxed">
-              {cellar.length
-                ? `שלום, אני אלכס. במרתף שלך ${cellar.length} בקבוקים, ואני מכיר כל אחד מהם. אפשר לשאול אותי מה לפתוח לארוחה, מה לשתות לפני שיעבור, מה לקנות ובכמה, או כל שאלה על יין.`
-                : 'שלום, אני אלכס. המקרר עוד ריק, אבל אפשר כבר לשאול אותי הכל: מה לקנות, מה מתאים לאיזו מנה, ואיך שומרים יין.'}
+              {s.you?.name ? <><span>שלום</span> <bdi data-no-tr>{s.you.name}</bdi><span>, אני אלכס.</span></> : <span>שלום, אני אלכס.</span>}{' '}
+              <span>{cellar.length
+                ? `במרתף שלך ${cellar.length} בקבוקים, ואני מכיר כל אחד מהם. אפשר לשאול אותי מה לפתוח לארוחה, מה לשתות לפני שיעבור, מה לקנות ובכמה, או כל שאלה על יין.`
+                : 'המקרר עוד ריק, אבל אפשר כבר לשאול אותי הכל: מה לקנות, מה מתאים לאיזו מנה, ואיך שומרים יין.'}</span>
             </div>
           </div>
         )}

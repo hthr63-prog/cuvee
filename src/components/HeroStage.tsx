@@ -100,7 +100,7 @@ function Fact({ p, at, label, value }: { p: MotionValue<number>; at: number; lab
  * is waiting, and the fridge comes up after it.
  */
 export function HeroStage() {
-  const { s, wine, me } = useCellar()
+  const { s, wine } = useCellar()
   const { openScanner, setSettings } = useUi()
   const still = useReducedMotion()
   const wide = useMedia('(min-aspect-ratio: 6/5) and (min-width: 768px)')
@@ -115,7 +115,7 @@ export function HeroStage() {
   const soon = all.filter(w => status(w) === 'soon' || status(w) === 'past').length
   const ml = all.reduce((a, w) => a + sizeOf(w), 0)
   const litres = ml % 1000 === 0 ? String(ml / 1000) : (ml / 1000).toFixed(ml < 10000 ? 2 : 1).replace(/0$/, '')
-  const name = me?.name?.trim()
+  const name = s.you?.name?.trim()
 
   // the title parts to both sides as you walk in
   const partR = useTransform(p, [0, 0.3], ['0vw', still ? '0vw' : '30vw'])

@@ -148,7 +148,7 @@ export function ShoppingPanel() {
 export function BackupPill() {
   const { s, wine } = useCellar()
   const ui = useUi()
-  const busy = !!(ui.selected || ui.peek || ui.scanner.open || ui.settings || ui.rating || ui.quiz || ui.tool)
+  const busy = !!(ui.selected || ui.peek || ui.scanner.open || ui.settings || ui.rating || ui.quiz || ui.hello || ui.tool)
   const n = s.fridges.reduce((a, f) => a + f.bottles.length, 0)
   const [show, setShow] = useState(false)
   useEffect(() => {
@@ -189,7 +189,7 @@ export function AlertPill() {
   const { s, dispatch, wine } = useCellar()
   const ui = useUi()
   // it waits while a wine's card or a sheet is open
-  const busy = !!(ui.selected || ui.peek || ui.scanner.open || ui.settings || ui.rating || ui.quiz)
+  const busy = !!(ui.selected || ui.peek || ui.scanner.open || ui.settings || ui.rating || ui.quiz || ui.hello)
   const a = useMemo(() => alerts(s, wine), [s, wine])
   const line = alertLine(a)
   const [show, setShow] = useState(false)

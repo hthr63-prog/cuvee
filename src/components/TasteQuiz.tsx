@@ -47,10 +47,11 @@ export function TasteQuiz() {
   const [lq, setLq] = useState('')
   // a new cellar is asked once, a moment after it has its first fridge
   useEffect(() => {
-    if (s.prefs || !s.fridges.length) return
-    const t = setTimeout(() => setQuiz(true), 1800)
+    // (after it was asked what to call you)
+    if (s.prefs || !s.fridges.length || !s.you) return
+    const t = setTimeout(() => setQuiz(true), 900)
     return () => clearTimeout(t)
-  }, [s.prefs, s.fridges.length, setQuiz])
+  }, [s.prefs, s.fridges.length, s.you, setQuiz])
   useEffect(() => { if (quiz) { setP(s.prefs ?? {}); setStep(0); setWq(''); setLq('') } }, [quiz]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (o: Partial<Prefs>) => setP(x => ({ ...x, ...o }))

@@ -168,6 +168,8 @@ export interface Saved {
   house?: import('./house').House
   /** what the owner set on a wine: kashrut and bottle size, by wine id */
   meta?: Record<string, Pick<Wine, 'kashrut' | 'size'>>
+  /** what to call the owner, and whether to speak to them in the masculine or feminine */
+  you?: You
   /** the owner's taste, from the questionnaire and from what they told Alex */
   prefs?: Prefs
   /** wines to buy: put on by hand, or from Alex's "buy again" */
@@ -175,6 +177,14 @@ export interface Saved {
   /** price-drop and window alerts already seen (key → when) */
   seen?: Record<string, number>
   updatedAt: number
+}
+
+/** What the owner asked to be called (not their user name), and how to speak to them. */
+export interface You {
+  name?: string
+  /** m: in the masculine, f: in the feminine; unset: the plural, as for everyone */
+  g?: 'm' | 'f'
+  at: number
 }
 
 /** A wine on the shopping list, and its price when it went on (to tell when it drops). */

@@ -36,6 +36,8 @@ interface Ui {
   setPeek: (w: Wine | null) => void
   /** the taste questionnaire */
   quiz: boolean
+  hello: boolean
+  setHello: (b: boolean) => void
   setQuiz: (b: boolean) => void
   /** the inventory count, or "where is the bottle?" */
   tool: Tool | null
@@ -62,6 +64,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [rating, setRating] = useState<string | null>(null)
   const [peek, setPeek] = useState<Wine | null>(null)
   const [quiz, setQuiz] = useState(false)
+  const [hello, setHello] = useState(false)
   const [tool, setTool] = useState<Ui['tool']>(null)
   const [vertical, setVertical] = useState<string | null>(null)
   const [compare, setCompare] = useState<Wine[]>([])
@@ -97,8 +100,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
     openScanner: (slot = null, tab = 'scan') => setScanner({ open: true, slot, tab }),
     closeScanner: () => setScanner(s => ({ ...s, open: false })),
     picker, setPicker, highlight, flash, bursts, burst, burstAtBottle, toast, say, undo: undo?.f ?? null, ripe, setRipe,
-    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, tool, setTool, vertical, setVertical, compare, setCompare,
-  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, tool, undo, ripe, vertical, compare])
+    shelf, setShelf, settings, setSettings, rating, setRating, peek, setPeek, quiz, setQuiz, hello, setHello, tool, setTool, vertical, setVertical, compare, setCompare,
+  }), [selected, scanner, picker, highlight, bursts, toast, flash, burst, burstAtBottle, say, shelf, settings, rating, peek, quiz, hello, tool, undo, ripe, vertical, compare])
 
   // tests on the dev server open a bottle directly (left out of the real build)
   if (import.meta.env.DEV) (window as unknown as { __ui?: unknown }).__ui = { select: v.select, setTool: v.setTool, setShelf: v.setShelf, setCompare: v.setCompare, setPeek: v.setPeek }

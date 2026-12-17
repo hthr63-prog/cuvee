@@ -27,10 +27,10 @@ const STATUS_TEXT: Record<string, string> = {
 export function AccountPanel({ onClose }: { onClose: () => void }) {
   const { account, s } = useCellar()
   const { me, env, logout, changed } = useAuth()
-  const { setQuiz } = useUi()
+  const { setQuiz, setHello } = useUi()
   const [pw, setPw] = useState(false)
   const setOpen = (v: boolean) => { if (!v) onClose() }
-  const initial = me.name.trim().charAt(0).toUpperCase()
+  const initial = (s.you?.name || me.name).trim().charAt(0).toUpperCase()
   const dot = account.status === 'synced' ? '#7fc99a' : account.status === 'saving' || account.status === 'connecting' ? '#e5c158' : account.status === 'offline' ? '#e07a5f' : '#8a8580'
   const bottles = s.fridges.reduce((a, f) => a + f.bottles.length, 0)
   const [, re] = useState(0)
@@ -44,7 +44,8 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
             </span>
             <div className="min-w-0">
               <div className="text-sm text-mist">המרתף של</div>
-              <h2 className="truncate font-display text-3xl" data-no-tr>{me.name}</h2>
+              <h2 className="truncate font-display text-3xl" data-no-tr>{s.you?.name || me.name}</h2>
+              {s.you?.name && s.you.name !== me.name && <div className="truncate text-xs text-mist">שם משתמש: <bdi data-no-tr>{me.name}</bdi></div>}
               <div className="mt-1 flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full" style={{ background: dot }} />{STATUS_TEXT[account.status]}</div>
             </div>
           </div>
@@ -73,6 +74,14 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
             <button type="button" onClick={() => { setOpen(false); logout() }} className="min-h-11 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">יציאה</button>
           </div>
           {pw && <div className="mt-4"><ChangePassword me={me} env={env} onDone={m => { setPw(false); changed(m) }} /></div>}
+
+          <div className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-white/10 p-4">
+            <div className="min-w-0">
+              <h3 className="text-lg font-medium">איך לקרוא לך</h3>
+              <p className="mt-0.5 truncate text-sm text-alabaster/80">{s.you?.name ? <bdi data-no-tr>{s.you.name}</bdi> : 'בלי שם'} · {s.you?.g === 'm' ? 'בלשון זכר' : s.you?.g === 'f' ? 'בלשון נקבה' : 'בלשון רבים'}</p>
+            </div>
+            <button type="button" onClick={() => { setOpen(false); setHello(true) }} className="min-h-11 shrink-0 rounded-full border border-white/15 px-4 text-sm hover:border-gold/60">שינוי</button>
+          </div>
 
           <TasteBox onOpen={() => { setOpen(false); setQuiz(true) }} />
 
