@@ -134,11 +134,11 @@ export function palate(journal: Tasting[], wine: (id: string) => Wine | undefine
   return { ideal, avg, avoid, count: rated.length }
 }
 
-export function suggestBuys(market: Wine[], ideal: number[], owned: Set<string>, avoidIds: Set<string>) {
+export function suggestBuys(market: Wine[], ideal: number[], owned: Set<string>, avoidIds: Set<string>, n = 4) {
   return market.filter(w => !owned.has(w.id) && !avoidIds.has(w.id)).map(w => {
     const d = Math.sqrt(vec(w).reduce((a, v, i) => a + (v - ideal[i]) ** 2, 0))
     return { wine: w, match: Math.round(Math.max(0, 100 - d * 18)) }
-  }).sort((a, b) => b.match - a.match).slice(0, 4)
+  }).sort((a, b) => b.match - a.match).slice(0, n)
 }
 
 export const PALATE_AXES = ['גוף', 'טאנינים', 'חמיצות', 'מתיקות', 'עץ']

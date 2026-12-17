@@ -20,7 +20,7 @@ import { anyOf, decantText, has, list, longest, norm, pick, spell, tokens } from
 export interface Entry { uid: string; w: Wine; fridge: string; where: string; tray: boolean }
 
 export interface Filters {
-  type?: WineType; max?: number; min?: number; cheap?: boolean; special?: boolean; country?: string; grape?: string
+  type?: WineType; max?: number; min?: number; /** "בסביבות 150": the price aimed at */ near?: number; cheap?: boolean; special?: boolean; country?: string; grape?: string
   /** off-dry or sweeter / dry only */
   sweet?: boolean; dry?: boolean
   /** 'kosher' is any kosher wine; 'mevushal' and 'pesach' narrow it; 'no' is not kosher */
@@ -136,8 +136,26 @@ const OCCASIONS: { id: string; label: string; words: string[] }[] = [
   { id: 'winter', label: 'ערב חורף', words: ['חורף', 'קר בחוץ', 'גשם', 'קר', 'winter', 'cold'] },
 ]
 
+/** Prices said in words: "מאתיים", "מאה וחמישים", "שלוש מאות" → digits. */
+const HUNDREDS: [RegExp, number][] = [[/תשע מאות/, 900], [/שמונה מאות/, 800], [/שבע מאות/, 700], [/שש מאות/, 600], [/חמש מאות/, 500], [/ארבע מאות/, 400], [/שלוש מאות/, 300], [/מאתיים/, 200], [/מאה/, 100], [/אלף/, 1000]]
+const TENS: [RegExp, number][] = [[/תשעים/, 90], [/שמונים/, 80], [/שבעים/, 70], [/שישים/, 60], [/חמישים/, 50], [/ארבעים/, 40], [/שלושים/, 30], [/עשרים/, 20]]
+function wordNumbers(t: string): string {
+  const re = /(?:(?:ה|ב|כ)?(?:תשע מאות|שמונה מאות|שבע מאות|שש מאות|חמש מאות|ארבע מאות|שלוש מאות|מאתיים|מאה|אלף))(?: ו(?:תשעים|שמונים|שבעים|שישים|חמישים|ארבעים|שלושים|עשרים))?|(?:(?:ה|ב|כ)?(?:תשעים|שמונים|שבעים|שישים|חמישים|ארבעים|שלושים))(?= |$)/g
+  return t.replace(re, m => {
+    let n = 0
+    const h = HUNDREDS.find(([r]) => r.test(m)); if (h) n += h[1]
+    const x = TENS.find(([r]) => r.test(m)); if (x) n += x[1]
+    return n ? String(n) : m
+  })
+}
+
 function filtersOf(t0: string): Filters {
-  const t = t0.replace(/₪\s*(\d+)/g, '$1 ₪')
+  const t = wordNumbers(t0).replace(/₪\s*(\d+)/g, '$1 ₪')
+    // "150 שקל" is money, not "קל" (light): the currency becomes ₪ before anything reads the words
+    .replace(/(^| )[הוב]?(?:שקלים|שקל|שח|ש ח|nis)(?= |$)/g, '$1₪')
+    // "בסביבות ה150", "מ159": the number on its own
+    .replace(/(^| )[הבכ](\d{2,6})(?= |$)/g, '$1$2')
+    .replace(/(^| )מ(\d{2,6})(?= |$)/g, '$1מ $2')
   const f: Filters = {}
   for (const x of TYPE_WORDS) if (anyOf(t, x.words)) { f.type = x.type; break }
   // "ברוט", but not "ברוטב"
@@ -151,15 +169,21 @@ function filtersOf(t0: string): Filters {
   if (f.sparkle && !f.type) f.type = 'sparkling'
   if (f.sparkle && f.type !== 'sparkling') delete f.sparkle
   const between = t.match(/בין (\d{2,6}) (?:ל|לבין |ו)?(\d{2,6})/)
-  const max = t.match(/(?:עד|מתחת ל|מתחת|פחות מ|לא יותר מ|מקסימום|תקציב(?: של)?|under|below|max)\s*(\d{2,6})/)
-  const min = t.match(/(?:מעל|יותר מ|לפחות|above|over)\s*(\d{2,6})/)
-  const bare = t.match(/(\d{2,6})\s*(?:₪|שח|שקל|שקלים|nis)/)
+  // a ceiling, also said the long way round: "לא יותר יקר מ־159", "לא מעל 159", "שלא יעבור 200"
+  const max = t.match(/(?:עד|מתחת ל|מתחת|פחות מ|לא יותר (?:יקר )?מ|לא יקר יותר מ|לא מעל|לא מעבר ל|שלא יעבור(?: את)?|לא יעבור(?: את)?|מקסימום|מקס|גג|תקרה של|תקציב(?: של)?|under|below|max|up to)\s*(\d{2,6})/)
+  // a floor, unless it was said with "not" ("לא מעל 159" is a ceiling)
+  const min = t.match(/(?<!לא )(?<!לא יותר )(?:מעל|יותר מ|יותר יקר מ|לפחות|above|over)\s*(\d{2,6})/)
+  // "בסביבות 150", "באזור ה־400": a little either side
+  const near = t.match(/(?:בסביבות|בסביבת|סביב|באזור|בערך|בקירוב|around|about)\s*(?:של )?(\d{2,6})/)
+  const bare = t.match(/(\d{2,6})\s*(?:₪|nis)/)
   if (between) { f.min = +between[1]; f.max = +between[2] }
+  else if (near && !max && !min) { f.near = +near[1]; f.min = Math.round(f.near * 0.75); f.max = Math.round(f.near * 1.15) }
   else {
     if (max) f.max = +max[1]
-    if (min) f.min = +min[1]
+    if (min && !(max && max[1] === min[1])) f.min = +min[1]
     if (!max && !min && bare) f.max = +bare[1]
   }
+  if (f.min && f.max && f.min > f.max) delete f.min
   if (anyOf(t, ['לא מתוק', 'בלי מתיקות', 'not sweet'])) f.dry = true
   else if (anyOf(t, SWEET_WORDS)) f.sweet = true
   else if (anyOf(t, DRY_WORDS)) f.dry = true
@@ -183,8 +207,9 @@ function filtersOf(t0: string): Filters {
   if (rg && !(f.sparkle === 'champagne' && rg.he === 'שמפאן')) f.area = rg.he
   const wy = wineryIn(t)
   if (wy) f.winery = wy
-  if (anyOf(t, W.cheap)) f.cheap = true
-  if (anyOf(t, ['מיוחד', 'יוקרתי', 'הכי טוב', 'מרשים', 'נדיר', 'special'])) f.special = true
+  // "לא יקר יותר מ־159" is a ceiling, not a request for something cheap
+  if (anyOf(t, W.cheap) && !(f.max && /לא (?:יותר )?יקר/.test(t))) f.cheap = true
+  if (anyOf(t, ['מיוחד', 'יוקרתי', 'יוקרה', 'מותג', 'מותג מוכר', 'שם מוכר', 'הכי טוב', 'מרשים', 'נדיר', 'special', 'premium'])) f.special = true
   for (const c of COUNTRIES) if (anyOf(t, c.words)) { f.country = c.he; break }
   return f
 }
@@ -364,6 +389,8 @@ const whereOf = (cellar: Entry[], id: string) => {
 
 let shop: Wine[] | null = null
 const mkey = (w: Wine) => norm(w.nameEn || w.name) + '|' + sizeOf(w)
+/** Every bottle on the stores' shelves (and the catalogue's), one of each. */
+export function shelf(): Wine[] { return market() }
 function market(): Wine[] {
   if (shop) return shop
   const v = (t: WineType) => YEAR - (t === 'red' ? 3 : t === 'dessert' ? 5 : t === 'sparkling' ? 4 : 1)
@@ -385,7 +412,8 @@ function buyFor(cellar: Entry[], journal: Tasting[], wine: Input['wine'], f0: Fi
     if (d) s += fitDish(w, d).s
     if (occasion) s += occasionScore(w, occasion).s
     if (prof) s -= Math.sqrt([w.body, w.tannin, w.acidity, w.sweetness, w.oak].reduce((a, v, i) => a + (v - prof.ideal[i]) ** 2, 0)) * 6
-    if (max) s += (w.price / max) * 10 // within the budget, more is usually better
+    if (f.near) s -= Math.abs(Math.log(w.price / f.near)) * 60 // as near as it gets to the price asked
+    else if (max) s += (w.price / max) * 10 // within the budget, more is usually better
     // no budget given: a sensible bottle, not the cheapest or a collector's piece
     else if (!f.special && !f.min && w.price) s -= Math.abs(Math.log(w.price / (f.sparkle === 'champagne' ? 300 : PREFS.budget ? PREFS.budget * 0.75 : f.type === 'sparkling' ? 130 : 150))) * 9
     if (f.special) s += Math.min(25, w.price / 40)
@@ -421,7 +449,7 @@ function describe(f: Filters, d?: Dish | null): string {
   if (f.grape && f.type) parts.push(`מ${GRAPES.find(g => g.id === f.grape)!.he}`)
   if (f.sweet) parts.push(f.type === 'dessert' ? 'מתוק' : 'חצי יבש או מתוק')
   if (f.area) parts.push(`מ${f.area}`)
-  const price = f.min && f.max ? `בין ${ils(f.min)} ל־${ils(f.max)}` : f.max ? `עד ${ils(f.max)}` : f.min ? `מעל ${ils(f.min)}` : ''
+  const price = f.near ? `בסביבות ${ils(f.near)}` : f.min && f.max ? `בין ${ils(f.min)} ל־${ils(f.max)}` : f.max ? `עד ${ils(f.max)}` : f.min ? `מעל ${ils(f.min)}` : ''
   return parts.join(', ') + (price ? ' ' + price : '') + (d ? `, ל${d.label}` : '')
 }
 const DROP_LABEL: Partial<Record<keyof Filters, string>> = { sparkle: 'סוג הבועות המדויק', sweet: 'המתיקות', dry: 'היובש', light: 'הקלילות', full: 'הגוף המלא', unoaked: 'בלי העץ', oaky: 'העץ', soft: 'הרכות', fresh: 'הרעננות', area: 'האזור', winery: 'היקב', grape: 'הזן', size: 'גודל הבקבוק', kosher: 'הכשרות', country: 'המדינה', min: 'המחיר המינימלי', max: 'התקציב' }
@@ -478,6 +506,8 @@ const ILAWS = /חותן|חותני|חמי|חמות|חמותי|חמתי|של (?:�
 function giftAnswer(inp: Input, f0: Filters, g: Gift, d: Dish | null, prev?: Ctx): Answer {
   const f: Filters = { ...f0 }
   if (!f.max && !f.cheap && !f.min) { if (g.expert) { f.min = 200; f.max = 480 } else if (g.novice) { f.min = 90; f.max = 220 } else { f.min = 130; f.max = 320 } }
+  // a present up to ₪439 is a bottle near ₪439, not a ₪65 one
+  else if (f.max && !f.min && !f.cheap) f.min = Math.round(f.max * (g.expert || f.special ? 0.6 : 0.45))
   const anyType = !f.type && !f.grape
   const main = relaxed(inp, anyType ? { ...f, type: 'red' } : f, d, 'impress', prev?.buy?.map(mkey))
   const caps = new Map<string, number>()
@@ -1164,15 +1194,17 @@ function askInner(inp: Input): Answer {
   // a follow-up to the last recommendation: "and if it's fish?", "something from the Golan", "I meant a rosé"
   const asksInfo = info && (!!tp || !!rg && !reco || gr.length > 0 && !reco)
   const explicit = asksInfo || anyOf(t, W.soon) || anyOf(t, W.peak) || anyOf(t, W.count) || anyOf(t, W.value) || anyOf(t, W.palate) || anyOf(t, W.missing) || named.length > 0
-  const lead = /^(ו|אז |אם |אולי |דווקא |התכוונתי|רגע|לא |עדיף |יותר |פחות |בלי |רק |גם |עם |הוא |היא |הם |הן )/.test(t)
+  const lead = /^(ו|אז |אם |אולי |דווקא |התכוונתי|אמרתי|רגע|לא |עדיף |יותר |פחות |בלי |רק |גם |עם |הוא |היא |הם |הן |אין לך|יש לך|יש משהו|תן לי|תני לי|תביא|תביאי|משהו )/.test(t)
   const gx = giftOf(t, shopping)
   // a whole new description ("קברנה קליל בלי עץ") starts over
   const fresh = !lead && Object.keys(f).length + (gr.length ? 1 : 0) >= 2 && (f.type !== prev.filters.type || (gr[0] && gr[0].id !== prev.filters.grape))
   const newPerson = !!gx?.who && gx.who !== prev.gift?.who
   // from the shop back to the cellar: "what should I open tonight?" is a new question
   const toCellar = prev.intent === 'buy' && !anyOf(t, W.buy) && !anyOf(t, W.gift) && anyOf(t, ['לפתוח', 'הערב', 'להגיש', 'מהמקרר', 'מהמרתף'])
+  // after a shopping answer, a price alone carries on with it: "אין לך משהו לא יותר יקר מ־159?"
+  const priceOnly = prev.intent === 'buy' && !!(f.max || f.min || f.near || f.cheap || anyOf(t, ['יותר יקר', 'יקר יותר'])) && !d && !named.length && !anyOf(t, ['לפתוח', 'מהמקרר', 'מהמרתף'])
   const follows = !!prev.intent && ['pair', 'pick', 'occasion', 'buy'].includes(prev.intent) && !explicit && !newPerson && !toCellar &&
-    (lead || (words.length <= 5 && !fresh))
+    (lead || priceOnly || (words.length <= 5 && !fresh))
   const buyWords = anyOf(t, W.buy) || (anyOf(t, W.gift) && !reco)
   if (follows) {
     const nf: Filters = { ...prev.filters, ...f }
@@ -1185,7 +1217,19 @@ function askInner(inp: Input): Answer {
     if (f.full) delete nf.light
     if (f.unoaked) delete nf.oaky
     if (f.oaky) delete nf.unoaked
-    if (f.cheap) { const shown = prev.shown.map(id => all.find(w => w.id === id)?.price ?? 0).filter(Boolean); if (shown.length) nf.max = Math.max(60, Math.round(Math.min(...shown) * 0.8)); delete nf.special }
+    if (f.cheap && !f.max) {
+      // "יותר זול", "גם יותר זול זה בסדר": below what was shown, and no floor
+      const shownP = [...(prev.buy ?? []).map(w => w.price), ...prev.shown.map(id => all.find(w => w.id === id)?.price ?? 0)].filter(Boolean)
+      if (shownP.length) nf.max = Math.max(60, Math.round(Math.min(...shownP) * 0.88))
+      delete nf.min; delete nf.special; delete nf.cheap
+    }
+    if (f.max && !f.min && prev.filters.min && prev.filters.min >= f.max) delete nf.min
+    if ((f.max || f.min || f.cheap) && !f.near) { if (prev.filters.near && !f.min) delete nf.min; delete nf.near }
+    // "ומשהו קצת יותר יקר": above what was shown
+    if (!f.min && !f.max && anyOf(t, ['יותר יקר', 'יקר יותר', 'קצת יותר יקר', 'pricier', 'more expensive'])) {
+      const shownP = (prev.buy ?? []).map(w => w.price).filter(Boolean)
+      if (shownP.length) { nf.min = Math.round(Math.max(...shownP) * 1.1); delete nf.max; delete nf.cheap }
+    }
     if (f.special) { delete nf.cheap; if (!f.max) delete nf.max }
     const dish = d ?? (prev.dish ? DISHES.find(x => x.id === prev.dish) ?? null : null)
     const occ = oc?.id ?? prev.occasion ?? null

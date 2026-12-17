@@ -1,4 +1,4 @@
-import { motion, useMotionTemplate, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
+import { motion, useMotionTemplate, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ils, status } from '../lib/logic'
 import cellarImg from '../assets/cellar.webp'
@@ -108,6 +108,10 @@ export function HeroStage() {
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })
   const p = useSpring(scrollYProgress, { stiffness: 120, damping: 30, restDelta: 0.0005 })
+  // the numbers are on the page only while you walk the aisle: Safari let them show through,
+  // faded, over the title at the top even at opacity 0
+  const [aisle, setAisle] = useState(false)
+  useMotionValueEvent(p, 'change', v => { const on = v > 0.1 && v < 0.6; setAisle(x => (x === on ? x : on)) })
 
   const all = s.bottles.map(b => wine(b.wineId)).filter((w): w is NonNullable<typeof w> => !!w)
   const value = all.reduce((a, w) => a + w.price, 0)
@@ -172,9 +176,9 @@ export function HeroStage() {
         </motion.div>
 
         {/* the cellar in numbers, along the aisle */}
-        <dl className="pointer-events-none absolute inset-x-0 top-1/2 z-20 mx-auto grid max-w-[1320px] -translate-y-1/2 grid-cols-2 gap-x-6 gap-y-6 px-5 sm:grid-cols-3 sm:px-8 lg:grid-cols-5">
+        {aisle && <dl className="pointer-events-none absolute inset-x-0 top-1/2 z-20 mx-auto grid max-w-[1320px] -translate-y-1/2 grid-cols-2 gap-x-6 gap-y-6 px-5 sm:grid-cols-3 sm:px-8 lg:grid-cols-5">
           {facts.map(([l, v, at]) => <Fact key={l} p={p} at={at} label={l} value={v} />)}
-        </dl>
+        </dl>}
 
         {/* at the glass: a toast, and the way in */}
         <motion.div style={{ opacity: capO, y: capY, pointerEvents: capPE }} className={`absolute z-20 px-5 sm:px-8 ${wide ? 'inset-y-0 end-[8vw] flex w-[min(42vw,520px)] flex-col justify-center' : 'inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5rem)]'}`}>

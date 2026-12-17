@@ -871,4 +871,7 @@ export const EN: Record<string, string> = {
  "יין אחד": "one wine",
  "שנה עמוסה: יותר בקבוקים בשיא ממה שבדרך כלל נפתח": "Busy year: more bottles at peak than you usually open",
  "ביטול התזכורת של": "Cancel the reminder for",
+ "אפשרויות אחרות": "Other options",
+ "מה שהוספת לרשימה נשאר, והשאר מתחלף.": "What you added stays; the rest change.",
+ "ארבע אפשרויות אחרות": "Four other options",
 }

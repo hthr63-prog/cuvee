@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import type { Pairing } from '../lib/types'
-import { MARKET } from '../data/winesData'
 import { MEALS, MOODS, PALATE_AXES, STATUS, TYPE_LABEL, ils, palate, suggestBuys, type Mood } from '../lib/logic'
-import { tonight } from '../lib/sommelier/engine'
+import { shelf, tonight } from '../lib/sommelier/engine'
 import { useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { WishMini } from './Shopping'
+import { sameWine } from '../lib/shop'
 import { BottleImage } from './BottleImage'
 import { Radar } from './Bits'
 import { MagneticButton } from './MagneticButton'
@@ -28,14 +28,44 @@ const item = { h: { opacity: 0, y: 24, scale: 0.97 }, v: { opacity: 1, y: 0, sca
 
 export function SommelierPanel() {
   const { s, wine } = useCellar()
-  const { select, flash } = useUi()
+  const { select, flash, say } = useUi()
   const [meal, setMeal] = useState<Pairing | null>('beef')
   const [mood, setMood] = useState<Mood | null>('quiet')
 
   const cellar = useMemo(() => s.bottles.map(b => wine(b.wineId)!).filter(Boolean), [s.bottles, wine])
   const picks = useMemo(() => tonight(cellar, meal, mood), [cellar, meal, mood])
   const prof = useMemo(() => palate(s.journal, wine), [s.journal, wine])
-  const buys = useMemo(() => suggestBuys(MARKET, prof.ideal, new Set(cellar.map(w => w.id)), new Set(prof.avoid.map(a => a.wine.id))), [prof, cellar])
+  // the best matches, in turns of four: what went on the list stays, the rest make room for others
+  // from the stores' shelves (750 ml, a price), one per winery, so a refresh brings other houses too
+  const ranked = useMemo(() => {
+    const owned = new Set(cellar.map(w => `${w.winery}|${w.name}`))
+    const pool = shelf().filter(w => w.price > 0 && (w.size ?? 750) === 750 && !owned.has(`${w.winery}|${w.name}`))
+    const xs = suggestBuys(pool, prof.ideal, new Set(cellar.map(w => w.id)), new Set(prof.avoid.map(a => a.wine.id)), 400)
+    const houses = new Map<string, number>()
+    const one = xs.filter(x => { const n = houses.get(x.wine.winery) ?? 0; houses.set(x.wine.winery, n + 1); return n < 1 }).slice(0, 80)
+    // each four of different grapes where it can: the best of each, not four sangioveses
+    const out: typeof one = [], left = [...one]
+    while (left.length) {
+      const group = out.slice(out.length - (out.length % 4)).map(x => x.wine.varietal.split(',')[0].trim())
+      const i = left.findIndex(x => !group.includes(x.wine.varietal.split(',')[0].trim()))
+      out.push(...left.splice(i < 0 ? 0 : i, 1))
+    }
+    return out
+  }, [prof, cellar])
+  const listed = (w: { id: string; name: string; winery: string }) => (s.wish ?? []).some(x => x.id === w.id || sameWine(x.wine, w))
+  const [shownIds, setShownIds] = useState<string[] | null>(null)
+  const [seen, setSeen] = useState<string[]>([])
+  const buys = (shownIds ?? ranked.slice(0, 4).map(x => x.wine.id)).map(id => ranked.find(x => x.wine.id === id)).filter((x): x is (typeof ranked)[number] => !!x)
+  const others = () => {
+    const now = buys.map(x => x.wine.id)
+    const keep = buys.filter(x => listed(x.wine)).map(x => x.wine.id)
+    let past = [...seen, ...now]
+    let next = ranked.filter(x => !past.includes(x.wine.id) && !listed(x.wine)).slice(0, 4 - keep.length)
+    // all seen: round again from the top
+    if (next.length < 4 - keep.length) { past = [...now]; next = ranked.filter(x => !past.includes(x.wine.id) && !listed(x.wine)).slice(0, 4 - keep.length) }
+    setSeen(past); setShownIds([...keep, ...next.map(x => x.wine.id)])
+    say('ארבע אפשרויות אחרות')
+  }
 
   const show = (wineId: string) => {
     const b = s.bottles.find(x => x.wineId === wineId && x.slot) ?? s.bottles.find(x => x.wineId === wineId)
@@ -113,8 +143,17 @@ export function SommelierPanel() {
         </div>
 
         <div className="rounded-3xl border border-white/[0.08] bg-white/[0.025] p-5 sm:p-7">
-          <h3 className="font-display text-[28px] leading-tight">לקנות בפעם הבאה</h3>
-          <motion.ul className="mt-4 grid gap-2" initial="h" whileInView="v" viewport={{ once: true }} variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-display text-[28px] leading-tight">לקנות בפעם הבאה</h3>
+            {ranked.length > 4 && (
+              <button type="button" onClick={others} className="flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-white/15 px-4 text-sm text-alabaster/90 hover:border-gold/50" data-buy-more>
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4" /></svg>
+                אפשרויות אחרות
+              </button>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-mist">מה שהוספת לרשימה נשאר, והשאר מתחלף.</p>
+          <motion.ul key={buys.map(x => x.wine.id).join()} className="mt-4 grid gap-2" initial="h" animate="v" variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
             {buys.map(({ wine: w, match }) => (
               <motion.li key={w.id} variants={item} className="flex items-center gap-3 rounded-2xl p-2 hover:bg-white/[0.04]">
                 <BottleImage wine={w} className="h-14 w-auto shrink-0" />

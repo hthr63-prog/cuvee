@@ -416,7 +416,8 @@ function CellarDetails() {
   const inDays = (d: number) => (d === 0 ? 'היום' : d === 1 ? 'מחר' : d === -1 ? 'אתמול' : d < 0 ? `לפני ${-d} ימים` : d === 2 ? 'בעוד יומיים' : `בעוד ${d} ימים`)
 
   return (
-    <section className="mx-auto grid max-w-[1320px] gap-5 px-4 pt-10 pb-24 sm:px-6 md:grid-cols-2">
+    // one flow in two balanced columns (masonry), so a short panel never leaves a hole beside a long one
+    <section className="mx-auto max-w-[1320px] px-4 pt-10 pb-24 sm:px-6 md:columns-2 md:gap-5 *:mb-5 *:break-inside-avoid">
       <div id="notes" className="grid scroll-mt-24 content-start gap-5">
       <Suspense fallback={null}><OpenBottles /></Suspense>
       <Panel title="לשים לב" aside={<span className="num text-sm text-mist">{alerts.length + dated.length} בקבוקים</span>}>
@@ -452,10 +453,8 @@ function CellarDetails() {
           </ul>
         ) : !dated.length && <p className="text-mist">אין בקבוקים שעומדים לצאת מחלון השתייה.</p>}
       </Panel>
-      <ActivityPanel />
       </div>
-
-      <div className="grid content-start gap-5">
+      <ActivityPanel />
         {waiting.length > 0 && (
           <Panel title="ממתינים במגש" aside={<span className="num text-sm text-mist">{waiting.length}</span>}>
             <p className="mb-3 text-sm text-mist">אין להם מקום במקרר הנוכחי. לחצו על מקום פנוי במדף כדי להניח אותם.</p>
@@ -516,7 +515,6 @@ function CellarDetails() {
         <Suspense fallback={<div className="min-h-[24rem]" />}><YearsPanel /></Suspense>
         <VerticalPanel />
         <ShoppingPanel />
-      </div>
     </section>
   )
 }
