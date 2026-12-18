@@ -2,7 +2,7 @@ import { Lock } from './Bits'
 import { safeUrl } from '../lib/shop'
 import { similar } from '../lib/similar'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Bottle, Wine, WineType, Seal } from '../lib/types'
 import { MEALS, STATUS, TYPE_LABEL, YEAR, bestZone, freeSlot, ils, key, occupancy, status } from '../lib/logic'
 import { createLiveBottle, type LiveBottle } from '../lib/bottleRender'
@@ -19,6 +19,9 @@ import { SEALS, keepDays, openBottle } from '../lib/later'
 import { KASHRUT_LABEL, KASHRUT_ORDER, SIZES, SIZE_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
 import type { BottleSize, Kashrut } from '../lib/types'
 import { TastingForm } from './TastingForm'
+
+// the pour, with its glass and its three.js scene, only once a bottle is opened
+const Pour = lazy(() => import('./Pour').then(m => ({ default: m.Pour })))
 
 const ACCENT: Record<WineType, string> = { red: '#7a1426', white: '#7d6316', rose: '#b4475a', sparkling: '#6a5520', dessert: '#94520f' }
 const INK = '#241713'
@@ -556,6 +559,7 @@ export function WineStory() {
           <div className="p-5 sm:p-7">
             <h2 className="mb-1 font-display text-3xl">כרטיס טעימה</h2>
             <p className="mb-5 text-mist">{rw.name} {rw.vintage}</p>
+            <Suspense fallback={<div className="mb-5 h-[230px] rounded-2xl border border-white/10 bg-[#0d0b0e] sm:h-[270px]" />}><Pour wine={rw} /></Suspense>
             <fieldset className="mb-6">
               <legend className="mb-2 text-sm text-mist">נשאר יין בבקבוק?</legend>
               <div className="flex flex-wrap gap-2">

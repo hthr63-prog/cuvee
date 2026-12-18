@@ -874,4 +874,5 @@ export const EN: Record<string, string> = {
  "אפשרויות אחרות": "Other options",
  "מה שהוספת לרשימה נשאר, והשאר מתחלף.": "What you added stays; the rest change.",
  "ארבע אפשרויות אחרות": "Four other options",
+ "גוררים את הכוס כדי לסובב את היין": "Drag the glass to swirl the wine",
 }
