@@ -892,9 +892,7 @@ export const EN: Record<string, string> = {
   "מאיפה היינות": "Where the wines are from",
   "המקרר ריק. כשיהיו בו בקבוקים, המדינות שלהם יידלקו כאן.": "The fridge is empty. When it has bottles, their countries light up here.",
   "מפת עולם": "World map",
-  "מדינות": "Countries",
   "בקבוק אחד בלי מדינה שהמפה מכירה": "One bottle from a country the map doesn't know",
   "בוחרים מדינה כדי לראות את הבקבוקים ממנה.": "Pick a country to see its bottles.",
-  "בקבוק אחד": "One bottle",
   "נתוני המפה: Natural Earth": "Map data: Natural Earth",
 }
