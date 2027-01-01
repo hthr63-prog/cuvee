@@ -42,6 +42,7 @@ const LabelScannerModal = lazy(() => parts.scanner().then(m => ({ default: m.Lab
 const WineStory = lazy(() => parts.story().then(m => ({ default: m.WineStory })))
 const CoolerSettingsSheet = lazy(() => parts.settings().then(m => ({ default: m.CoolerSettingsSheet })))
 const SommelierPanel = lazy(() => parts.alex().then(m => ({ default: m.SommelierPanel })))
+const WorldMap = lazy(() => import('./components/WorldMap').then(m => ({ default: m.WorldMap })))
 const TastingJournal = lazy(() => parts.journal().then(m => ({ default: m.TastingJournal })))
 const OpenBottles = lazy(() => import('./components/Later').then(m => ({ default: m.OpenBottles })))
 const YearsPanel = lazy(() => import('./components/Later').then(m => ({ default: m.YearsPanel })))
@@ -499,6 +500,7 @@ function CellarDetails() {
               ['ספירת מלאי', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2', () => setTool('count')],
               ['סדר לי', 'M4 7h10M4 12h7M4 17h4M17 4v16M14 17l3 3 3-3', () => setTool('arrange')],
               [ripe ? 'מוכן לשתייה ✓' : 'מוכן לשתייה', 'M7 3h10l-1 7a4 4 0 0 1-8 0L7 3zM12 14v6M8 21h8', () => { setRipe(!ripe); if (!ripe) document.getElementById('cellar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }],
+              ['מאיפה היינות', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9M12 3C9.5 5.5 8.2 8.5 8.2 12s1.3 6.5 3.8 9', () => setTool('world')],
               ['מפה להדפסה', 'M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z', () => setTool('print')],
               ['השוואה', 'M4 5h6v14H4zM14 5h6v14h-6z', () => setTool('compare')],
               ['ייבוא מאקסל', 'M4 4h16v16H4zM4 10h16M10 4v16M12 13l3 3m0-3l-3 3', () => setTool('import')],
@@ -572,6 +574,7 @@ function Sheets() {
       {story && <WineStory />}
       {set && <CoolerSettingsSheet />}
       {bring && <><ImportSheet /><MenuSheet /></>}
+      {tool === 'world' && <WorldMap />}
     </Suspense>
   )
 }

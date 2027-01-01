@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import type { Slot, Wine } from './types'
 
-export type Tool = 'count' | 'find' | 'arrange' | 'print' | 'vertical' | 'compare' | 'import' | 'menu'
+export type Tool = 'count' | 'find' | 'arrange' | 'print' | 'vertical' | 'compare' | 'import' | 'menu' | 'world'
 export interface Burst { id: number; x: number; y: number }
 
 interface Ui {
