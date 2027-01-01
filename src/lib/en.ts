@@ -888,4 +888,5 @@ export const EN: Record<string, string> = {
   "סגול": "Purple",
   "אדום רובי": "Ruby red",
   "לבנה": "Brick",
+  "על המדפים בחנויות עכשיו": "On the stores' shelves now",
 }
