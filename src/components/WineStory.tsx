@@ -1,6 +1,7 @@
 import { Lock } from './Bits'
 import { safeUrl } from '../lib/shop'
-import { similar } from '../lib/similar'
+import { sameWinery, similar } from '../lib/similar'
+import { vintageLine } from '../lib/vintage'
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Bottle, Wine, WineType, Seal } from '../lib/types'
@@ -164,6 +165,48 @@ function SimilarWines({ w, accent }: { w: Wine; accent: string }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px]">{x.wine.name}</span>
                 <span className="block text-xs leading-snug opacity-70">{x.why.map((p, i) => <span key={i}>{i > 0 && ' · '}<span>{p}</span></span>)}</span>
+              </span>
+            </button>
+            <a href={safeUrl(x.offer.url)} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-black/[0.03]">
+              <span className="num block text-sm font-semibold" style={{ color: accent }}>{ils(x.offer.price)}</span>
+              <span className="block text-[11px] opacity-70">{x.offer.store} ↗</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The year on the label, in one line: only what is widely agreed. */
+function VintageLine({ w, accent }: { w: Wine; accent: string }) {
+  const v = vintageLine(w)
+  if (!v) return null
+  return (
+    <div className="mt-6 rounded-2xl border px-4 py-3" style={{ borderColor: 'rgb(36 23 19 / .15)' }} data-vintage>
+      <div className="text-sm font-semibold" style={{ color: accent }}>{v.title}</div>
+      <p className="mt-1 text-[15px] leading-relaxed opacity-80">{v.text}</p>
+    </div>
+  )
+}
+
+/** The winery's other wines on the shelves. */
+function SameWinery({ w, accent }: { w: Wine; accent: string }) {
+  const { setPeek } = useUi()
+  const list = useMemo(() => sameWinery(w), [w])
+  if (!list.length) return null
+  return (
+    <div className="mt-10" data-winery>
+      <div className="mb-1 text-sm font-semibold" style={{ color: accent }}>עוד מיקב {w.winery}</div>
+      <p className="mb-3 text-sm opacity-70">על המדפים בחנויות עכשיו</p>
+      <ul className="grid gap-1.5">
+        {list.map(x => (
+          <li key={x.wine.id} className="flex items-center gap-2 rounded-2xl border p-1.5" style={{ borderColor: 'rgb(36 23 19 / .15)' }}>
+            <button type="button" onClick={() => setPeek(x.wine)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-start hover:bg-black/[0.03]">
+              <BottleImage wine={x.wine} className="h-14 w-auto shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">{x.wine.name}</span>
+                <span className="block text-xs leading-snug opacity-70">{TYPE_LABEL[x.wine.type]}{x.why[0] && <> · {x.why[0]}</>}</span>
               </span>
             </button>
             <a href={safeUrl(x.offer.url)} target="_blank" rel="noreferrer" className="shrink-0 rounded-xl px-2 py-1 text-end hover:bg-black/[0.03]">
@@ -424,6 +467,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   </div>
                   <TimelineLight w={w} accent={accent} />
                 </div>
+                <VintageLine w={w} accent={accent} />
 
                 {here !== null && here !== zi && (
                   <p className="mt-6 rounded-2xl border px-4 py-3 text-[15px]" style={{ borderColor: 'rgb(122 20 38 / .3)', background: 'rgb(122 20 38 / .06)' }}>
@@ -473,6 +517,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   </div>
                 )}
                 <SimilarWines w={w} accent={accent} />
+                <SameWinery w={w} accent={accent} />
               </motion.div>
             </div>
           </section>
@@ -490,6 +535,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   </div>
                   <TimelineLight w={w} accent={accent} />
                 </div>
+                <VintageLine w={w} accent={accent} />
                 <div className="mt-9 flex flex-wrap gap-2">
                   <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={onClose} className="min-h-12 rounded-full px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(0_0_0/.5)]" style={{ background: accent }}>חזרה</motion.button>
                   {safeUrl(w.market?.url) && <a href={safeUrl(w.market?.url)} target="_blank" rel="noreferrer" className="flex min-h-12 items-center rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }}>לחנות ↗</a>}
@@ -497,6 +543,7 @@ function Story({ b, w, onClose }: { b?: Bottle; w: Wine; onClose: () => void }) 
                   <CompareButton w={w} className="min-h-12 rounded-full border px-6 text-[15px]" style={{ borderColor: 'rgb(36 23 19 / .3)' }} />
                 </div>
                 <SimilarWines w={w} accent={accent} />
+                <SameWinery w={w} accent={accent} />
                 <p className="mt-4 text-xs opacity-60">המחיר מאתר החנות, לתאריך שנבדק, ואינו הצעה למכירה · {ALCOHOL_WARNING}</p>
               </motion.div>
             </div>

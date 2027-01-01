@@ -70,3 +70,34 @@ export function similar(w: Wine, n = 3, price = w.market?.price || w.price): Sim
     return { wine: listWine(e.w, e.x, e.x.vintage ?? (e.x.type === 'red' ? YEAR - 3 : YEAR - 1)), offer: e.o, why: parts.filter(Boolean) }
   })
 }
+
+/**
+ * The winery's other wines on the stores' shelves: what else to try from the same hands.
+ * From the everyday bottles to the top of the range, cheapest first; the wine itself left out, 750 ml only.
+ */
+export function sameWinery(w: Wine, n = 6): Similar[] {
+  const he = (t: string) => norm(t).replace(/וו/g, 'ו').replace(/[׳'"״]/g, '')
+  const en = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, ' ').trim()
+  const wy = he(w.winery), wyEn = en(w.winery)
+  if (!wy) return []
+  const self = he(w.name), selfEn = en(w.nameEn)
+  const out: { w: Winery; x: CatalogWine; o: Offer }[] = []
+  for (const { w: y, x } of ALL_WINES) {
+    if (he(y.name) !== wy && !(wyEn && en(y.en) === wyEn)) continue
+    if (x.size && x.size !== 750) continue
+    const nx = he(x.name)
+    if (nx === self || (selfEn && en(x.en) === selfEn) || nx.includes(self) || self.includes(nx)) continue
+    const c = cheapest(x)
+    if (c) out.push({ w: y, x, o: c.o })
+  }
+  out.sort((a, b) => a.o.price - b.o.price)
+  const seen = new Set<string>()
+  const all = out.filter(e => !seen.has(he(e.x.name)) && !!seen.add(he(e.x.name)))
+  // from the everyday bottles to the top of the range, not six of the cheapest: spread along the prices
+  const pick = all.length <= n ? all : Array.from({ length: n }, (_, i) => all[Math.round(i * (all.length - 1) / (n - 1))])
+  return pick.map(e => ({
+    wine: listWine(e.w, e.x, e.x.vintage ?? (e.x.type === 'red' ? YEAR - 3 : YEAR - 1)),
+    offer: e.o,
+    why: [grapesOf({ varietal: e.x.varietal, name: e.x.name, nameEn: e.x.en }).slice(0, 2).map(g => g.he).join(', ') || e.x.varietal],
+  }))
+}
