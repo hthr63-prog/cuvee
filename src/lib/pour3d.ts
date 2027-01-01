@@ -9,12 +9,19 @@
  */
 import type { Wine } from './types'
 import { three, type T as TT } from './bottleRender'
+import { guessHue, hueColor, PALE } from './wineColor'
+export { guessHue, hueColor }
+type RGB = [number, number, number]
 
 /** How a wine looks in the glass: what it lets through, and how readily it forms tears. */
 export interface PourLook { att: [number, number, number]; dist: number; legs: number; bubbles?: boolean }
 
 const LIGHT = /pinot|גרנאש|grenache|gamay|נביולו|nebbiolo|פינו נואר/i
-const PALE = /sauvignon|סוביניון בלאן|riesling|ריזלינג|פינו גרי|pinot gri|אלבריניו|albari|vermentino|ורמנטינו|קולומבר|colombard|emerald/i
+
+/** The look in the glass, at a chosen colour. */
+export function lookAt(w: Pick<Wine, 'type' | 'varietal' | 'vintage'>, hue = guessHue(w)): PourLook {
+  return { ...lookFor(w), att: hueColor(w.type, hue) }
+}
 
 export function lookFor(w: Pick<Wine, 'type' | 'varietal' | 'vintage'>): PourLook {
   const age = Math.max(0, new Date().getFullYear() - (w.vintage || new Date().getFullYear()))
@@ -50,7 +57,7 @@ const RADAT = `uniform float uRad[${NR}];
 float radAt(float y) { float t = clamp((y - ${YB.toFixed(4)}) / ${H.toFixed(4)}, 0.0, 1.0) * ${(NR - 1).toFixed(1)}; int i = int(floor(t)); return mix(uRad[i], uRad[min(i + 1, ${NR - 1})], fract(t)); }
 `
 
-export interface Pour { dispose(): void }
+export interface Pour { dispose(): void; paint(att: [number, number, number]): void }
 
 export async function mountPour(canvas: HTMLCanvasElement, look: PourLook, opts: { reduce?: boolean; level?: number } = {}): Promise<Pour> {
   const { T } = await three()
@@ -410,7 +417,19 @@ void main() {
   resize()
   wake()
 
+  /** a new colour, live, without pouring again */
+  const paint = (att: RGB) => {
+    const pw = (e: number, m: number) => att.map(v => Math.pow(v, e) * m) as RGB
+    wineMat.attenuationColor.setRGB(...att); streamMat.attenuationColor.setRGB(...att)
+    causticMat.color.setRGB(...pw(2.2, 1))
+    capMat.color.setRGB(...pw(red ? 2.4 : 1.3, red ? 0.34 : 0.6))
+    capU.uRimC.value.setRGB(...pw(red ? 1.25 : 0.9, red ? 0.5 : 0.7))
+    filmU.uCol.value.setRGB(...pw(red ? 1.45 : 0.9, red ? 0.72 : 0.8))
+    wake()
+  }
+
   return {
+    paint,
     dispose() {
       gone = true
       if (raf) cancelAnimationFrame(raf)

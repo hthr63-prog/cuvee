@@ -114,6 +114,8 @@ export interface Tasting {
   /** where it was drunk (a restaurant, a friend's house) and with whom */
   place?: string
   with?: string
+  /** the colour seen in the glass, 0–1 along the style's scale (see wineColor) */
+  hue?: number
 }
 
 export interface Fridge {

@@ -87,3 +87,10 @@ html.text-lg-1, html.text-lg-2 { --color-mist: #c4bec5; }
 /* the header keeps its size: the bar has no room to grow on a phone */
 html.text-lg-1 header > div:first-child { zoom: 0.889; height: 4.5rem; }
 html.text-lg-2 header > div:first-child { zoom: 0.8; height: 5rem; }
+
+/* the wine-colour strip on the tasting card: the track is the colours themselves */
+.hue::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; background: var(--strip); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14) }
+.hue::-moz-range-track { height: 14px; border-radius: 999px; background: var(--strip); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14) }
+.hue::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; margin-top: -8px; width: 30px; height: 30px; border-radius: 999px; background: #f4efe6; border: 3px solid #0d0b0e; box-shadow: 0 0 0 1px rgb(255 255 255 / .5), 0 4px 10px rgb(0 0 0 / .5) }
+.hue::-moz-range-thumb { width: 24px; height: 24px; border-radius: 999px; background: #f4efe6; border: 3px solid #0d0b0e; box-shadow: 0 0 0 1px rgb(255 255 255 / .5) }
+.hue:focus-visible { outline: 2px solid var(--color-gold, #c9a45c); outline-offset: 4px }
