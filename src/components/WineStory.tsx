@@ -16,6 +16,7 @@ import { BottleImage } from './BottleImage'
 import { Sheet } from './Sheet'
 import { Tonight } from './Tonight'
 import { SEALS, keepDays, openBottle } from '../lib/later'
+import { guessHue, hueScale, swatch } from '../lib/wineColor'
 import { KASHRUT_LABEL, KASHRUT_ORDER, SIZES, SIZE_LABEL, SIZE_SHORT, isKosher, kashrutOf, sizeOf } from '../lib/bottle'
 import type { BottleSize, Kashrut } from '../lib/types'
 import { TastingForm } from './TastingForm'
@@ -538,6 +539,7 @@ export function WineStory() {
   const rb = s.bottles.find(x => x.uid === rating)
   const rw = rb && wine(rb.wineId)
   const [left, setLeft] = useState<Seal | null>(null)
+  const [hue, setHue] = useState<number | null>(null)
   useEffect(() => { if (rating) setLeft(null) }, [rating])
 
   useEffect(() => {
@@ -554,12 +556,13 @@ export function WineStory() {
     <>
       <AnimatePresence>{b && w && <Story key={b.uid} b={b} w={w} onClose={() => select(null)} />}</AnimatePresence>
       <AnimatePresence>{peek && <Story key={'peek-' + peek.id} w={peek} onClose={() => setPeek(null)} />}</AnimatePresence>
-      <Sheet open={!!rw} onClose={() => setRating(null)} label="כרטיס טעימה" wide>
+      <Sheet open={!!rw} onClose={() => { setRating(null); setHue(null) }} label="כרטיס טעימה" wide>
         {rb && rw && (
           <div className="p-5 sm:p-7">
             <h2 className="mb-1 font-display text-3xl">כרטיס טעימה</h2>
             <p className="mb-5 text-mist">{rw.name} {rw.vintage}</p>
-            <Suspense fallback={<div className="mb-5 h-[230px] rounded-2xl border border-white/10 bg-[#0d0b0e] sm:h-[270px]" />}><Pour wine={rw} /></Suspense>
+            <Suspense fallback={<div className="mb-5 h-[230px] rounded-2xl border border-white/10 bg-[#0d0b0e] sm:h-[270px]" />}><Pour wine={rw} hue={hue ?? undefined} /></Suspense>
+            <HuePick wine={rw} hue={hue} setHue={setHue} />
             <fieldset className="mb-6">
               <legend className="mb-2 text-sm text-mist">נשאר יין בבקבוק?</legend>
               <div className="flex flex-wrap gap-2">
@@ -571,7 +574,8 @@ export function WineStory() {
               {left && <p className="mt-2 text-sm text-gold-2">טוב עוד {keepDays(rw, left)} ימים במקרר של המטבח. אלכס יזכיר לפני שיתקלקל.</p>}
             </fieldset>
             <TastingForm wine={rw} submitLabel="שמירה והוצאה מהמקרר" onSave={t => {
-              dispatch({ t: 'taste', tasting: t, openUid: rb.uid })
+              dispatch({ t: 'taste', tasting: hue === null ? t : { ...t, hue: Math.round(hue * 100) / 100 }, openUid: rb.uid })
+              setHue(null)
               if (left) dispatch({ t: 'open-add', o: openBottle(rw, left) })
               setRating(null); select(null)
               // the last bottle of a wine loved: Alex offers it again on the shopping list
@@ -582,5 +586,25 @@ export function WineStory() {
         )}
       </Sheet>
     </>
+  )
+}
+
+/** What colour is it? A strip of the style's colours, young to old; the glass above takes the one picked. */
+function HuePick({ wine, hue, setHue }: { wine: Wine; hue: number | null; setHue: (h: number) => void }) {
+  const { words } = hueScale(wine.type)
+  const h = hue ?? guessHue(wine)
+  const word = words[h < 0.3 ? 0 : h > 0.7 ? 2 : 1]
+  const strip = `linear-gradient(to left, ${[0, 0.25, 0.5, 0.75, 1].map(x => swatch(wine.type, x)).join(', ')})`
+  return (
+    <div className="mb-6">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <label htmlFor="hue" className="text-sm text-mist">איזה צבע יש ליין?</label>
+        <span className="flex items-center gap-2 text-sm text-alabaster"><span aria-hidden className="inline-block size-3.5 rounded-full border border-white/20" style={{ background: swatch(wine.type, h) }} />{hue === null ? 'לא נבחר' : word}</span>
+      </div>
+      <input id="hue" type="range" min={0} max={100} value={Math.round(h * 100)} onChange={e => setHue(+e.target.value / 100)}
+        aria-valuetext={hue === null ? 'לא נבחר' : word}
+        className="hue h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent" style={{ ['--strip' as string]: strip }} />
+      <div className="mt-1 flex justify-between text-xs text-mist"><span>{words[0]}</span><span>{words[2]}</span></div>
+    </div>
   )
 }

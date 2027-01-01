@@ -7,6 +7,7 @@ import { tokenRe } from '../lib/catalogSearch'
 import { ManualEntry } from './ManualEntry'
 import { MARKET } from '../data/winesData'
 import { TYPE_LABEL, fmt } from '../lib/logic'
+import { hueScale, swatch } from '../lib/wineColor'
 import { allWines, useCellar } from '../lib/store'
 import { useUi } from '../lib/ui'
 import { BottleImage } from './BottleImage'
@@ -140,7 +141,7 @@ export function TastingJournal() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex min-w-0 gap-1.5 font-display text-xl leading-tight"><span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></div>
+                      <div className="flex min-w-0 items-center gap-1.5 font-display text-xl leading-tight">{t.hue !== undefined && <span role="img" aria-label={`צבע: ${hueScale(w.type).words[t.hue < 0.3 ? 0 : t.hue > 0.7 ? 2 : 1]}`} className="inline-block size-3.5 shrink-0 rounded-full border border-white/25" style={{ background: swatch(w.type, t.hue) }} />}<span className="truncate">{w.name}</span><span className="num shrink-0 text-mist">{w.vintage}</span></div>
                       <div className="text-xs text-mist">{new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(parse(t.date))}{t.pairing && <> · עם {t.pairing}</>}{t.place && <> · {t.place}</>}{t.with && <> · בחברת {t.with}</>}</div>
                     </div>
                     <ScoreRing score={t.score} />
